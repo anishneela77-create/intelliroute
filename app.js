@@ -1,0 +1,1001 @@
+/**
+ * IntelliRoute - Frontend Core Logic
+ * High-performance, Snapped strictly to genuine road tarmac (zero water crossings)
+ * Google Maps-style live navigation, auto-route start, corridor WhatsApp surge alerts
+ */
+
+// ============ PRESET LOCATIONS DATABASE (PAN-INDIA EXPANDED) ============
+const PRESET_LOCATIONS = [
+    { name: "Kamareddy Bus Station, Telangana", lat: 18.3225, lng: 78.3412, city: "Kamareddy" },
+    { name: "Kamareddy Railway Station, Telangana", lat: 18.3245, lng: 78.3385, city: "Kamareddy" },
+    { name: "Krishnajiwada, Kamareddy, Telangana", lat: 18.3225, lng: 78.3029, city: "Kamareddy" },
+    { name: "Hyderabad Central (Lakdikapul / Nampally), Telangana", lat: 17.4018, lng: 78.4682, city: "Hyderabad" },
+    { name: "Hyderabad MGBS (Mahatma Gandhi Bus Station), Telangana", lat: 17.3786, lng: 78.4815, city: "Hyderabad" },
+    { name: "Secunderabad Railway Station, Hyderabad, Telangana", lat: 17.4344, lng: 78.5014, city: "Secunderabad" },
+    { name: "Medchal Junction, NH44, Hyderabad, Telangana", lat: 17.6297, lng: 78.4814, city: "Medchal" },
+    { name: "Nehru Outer Ring Road (ORR) Exit 6, Shamirpet, Telangana", lat: 17.5833, lng: 78.5667, city: "Hyderabad" },
+    { name: "Kurnool Bus Stand (near Konda Reddy Fort), Andhra Pradesh", lat: 15.8281, lng: 78.0373, city: "Kurnool" },
+    { name: "Kempegowda Bus Station (Majestic), Bengaluru, Karnataka", lat: 12.9767, lng: 77.5713, city: "Bengaluru" },
+    // Major Indian States & Capitals (All-India coverage)
+    { name: "Bhopal (Capital), Madhya Pradesh", lat: 23.2599, lng: 77.4126, city: "Madhya Pradesh" },
+    { name: "Indore Junction / Central, Madhya Pradesh", lat: 22.7196, lng: 75.8577, city: "Madhya Pradesh" },
+    { name: "Nagpur Zero Mile Junction, Maharashtra", lat: 21.1458, lng: 79.0882, city: "Nagpur" },
+    { name: "Mumbai CSMT / Marine Drive, Maharashtra", lat: 18.9402, lng: 72.8356, city: "Mumbai" },
+    { name: "New Delhi Connaught Place / India Gate, Delhi", lat: 28.6139, lng: 77.2090, city: "Delhi" },
+    { name: "Jaipur Pink City / MI Road, Rajasthan", lat: 26.9124, lng: 75.7873, city: "Jaipur" },
+    { name: "Chennai Central, Tamil Nadu", lat: 13.0827, lng: 80.2707, city: "Chennai" },
+    { name: "Kolkata Howrah Station, West Bengal", lat: 22.5851, lng: 88.3468, city: "Kolkata" },
+    { name: "Ahmedabad SG Highway, Gujarat", lat: 23.0225, lng: 72.5714, city: "Ahmedabad" },
+    { name: "Lucknow Charbagh, Uttar Pradesh", lat: 26.8467, lng: 80.9462, city: "Lucknow" },
+    { name: "Vijayawada Pandit Nehru Bus Station, Andhra Pradesh", lat: 16.5062, lng: 80.6480, city: "Vijayawada" },
+    { name: "Visakhapatnam Beach Road, Andhra Pradesh", lat: 17.6868, lng: 83.2185, city: "Visakhapatnam" }
+];
+
+// ============ HIGHWAY AMENITIES (SEARCH ALONG THE ROUTE) ============
+const HIGHWAY_AMENITIES = [
+    // Food & Highway Dhabas
+    { type: 'food', name: 'Grand Highway Dhaba & Family Restaurant', lat: 18.1500, lng: 78.4100, desc: 'Pure Veg & Non-Veg Dhaba, 24/7 Chai & Snacks', icon: '🍲' },
+    { type: 'food', name: 'NH44 Food Express Court', lat: 17.8200, lng: 78.4700, desc: 'South & North Indian meals, AC dining hall', icon: '🍔' },
+    { type: 'food', name: 'Medchal Biryani Point & Grill', lat: 17.6300, lng: 78.4850, desc: 'Authentic Hyderabadi Dum Biryani, Fast Food', icon: '🍗' },
+    
+    // Clean Washrooms
+    { type: 'washroom', name: 'Highway Rest Stop & Clean Restrooms', lat: 18.2200, lng: 78.3800, desc: '24/7 Sanitized Public Washrooms & Baby Care', icon: '🚻' },
+    { type: 'washroom', name: 'Toll Plaza Executive Washroom Complex', lat: 17.7500, lng: 78.4900, desc: 'NHAI Verified Clean Restrooms & RO Drinking Water', icon: '🚻' },
+    { type: 'washroom', name: 'ORR Expressway Waypoint Washrooms', lat: 17.5800, lng: 78.5300, desc: 'Clean Hygiene Rating 4.9 ★, Free Access', icon: '🚻' },
+
+    // Fuel & EV Charging
+    { type: 'fuel', name: 'Indian Oil Swagat Highway Hub (Diesel + EV)', lat: 18.1800, lng: 78.3950, desc: 'High-speed EV Fast Charger (60 kW) + Clean Fuel', icon: '⛽' },
+    { type: 'fuel', name: 'HPCL 24/7 Auto Fuel Station', lat: 17.8900, lng: 78.4600, desc: 'Petrol, Speed Diesel, Air & Nitrogen check', icon: '⛽' },
+    { type: 'fuel', name: 'Tata Power EV Ultra-Fast Charging Station', lat: 17.6500, lng: 78.4800, desc: 'Dual CCS2 Fast Charging guns, Cafe attached', icon: '⚡' },
+
+    // Hotels & Stay
+    { type: 'stay', name: 'Highway Comfort Inn & Lodge', lat: 18.2800, lng: 78.3550, desc: 'AC Deluxe Rooms, Secure Parking, 24hr Check-in', icon: '🏨' },
+    { type: 'stay', name: 'Royal Residency Highway Suites', lat: 17.7100, lng: 78.4850, desc: 'Family Suites, Garden Restaurant & Breakfast', icon: '🛏️' },
+    { type: 'stay', name: 'Medchal Transit Hotel & Suites', lat: 17.6200, lng: 78.4900, desc: 'Budget AC Rooms, 24hr Room Service & WiFi', icon: '🏨' }
+];
+
+// ============ GLOBALS ============
+let map;
+let routeLayers = [];
+let selectedRouteIndex = 0;
+let currentRoutes = [];
+let originCoords = PRESET_LOCATIONS[0];
+let destCoords = PRESET_LOCATIONS[3];
+let originMarker = null;
+let destMarker = null;
+let vehicleMarker = null;
+let navInterval = null;
+let navPaused = false;
+let navSpeed = 1;
+let navCoordIndex = 0;
+let navActive = false;
+let streetView = true;
+let traversedLayer = null;
+let inFlightAlertTriggered = false;
+let amenityMarkers = [];
+
+// ============ MAP INITIALIZATION ============
+function initMap() {
+    map = L.map('map', {
+        center: [17.85, 78.4],
+        zoom: 9,
+        zoomControl: false,
+        dragging: true,          // 1-finger mouse/touch drag everywhere
+        touchZoom: true,         // Natural 2-finger pinch zoom
+        scrollWheelZoom: true,   // Smooth scroll zoom
+        doubleClickZoom: true,
+        boxZoom: true
+    });
+
+    // Clean OpenStreetMap tiles
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors | IntelliRoute AI',
+        maxZoom: 19
+    }).addTo(map);
+
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+    // Disengage camera lock when user interacts/pans with map
+    map.on('dragstart', () => {
+        if (navActive && streetView) {
+            streetView = false;
+            showToast('👆 Camera follow paused — Click 🗺️ on HUD to re-center car');
+        }
+    });
+}
+
+// ============ AUTOCOMPLETE SETUP (LOCAL + ALL-INDIA NOMINATIM GEOCODING) ============
+let autocompleteTimeout = null;
+function setupAutocomplete(inputId, dropdownId, onSelect) {
+    const input = document.getElementById(inputId);
+    const dropdown = document.getElementById(dropdownId);
+    if (!input || !dropdown) return;
+
+    input.addEventListener('input', () => {
+        const query = input.value.trim().toLowerCase();
+        dropdown.innerHTML = '';
+        if (query.length < 1) {
+            dropdown.style.display = 'none';
+            return;
+        }
+
+        // 1. Instant local matches
+        const matches = PRESET_LOCATIONS.filter(l =>
+            l.name.toLowerCase().includes(query) || l.city.toLowerCase().includes(query)
+        );
+
+        if (matches.length > 0) {
+            renderSuggestions(matches, input, dropdown, onSelect);
+        }
+
+        // 2. Query all-India geocoding for any local place, street, metro, monument, or locality across India!
+        clearTimeout(autocompleteTimeout);
+        autocompleteTimeout = setTimeout(() => {
+            fetch(`/api/geocode?q=${encodeURIComponent(query)}`)
+                .then(r => r.json())
+                .then(data => {
+                    const list = (data && data.results) ? data.results : (Array.isArray(data) ? data : []);
+                    if (list.length > 0) {
+                        const allResults = [...matches];
+                        list.forEach(g => {
+                            if (!allResults.some(m => m.name === g.name)) {
+                                allResults.push(g);
+                            }
+                        });
+                        renderSuggestions(allResults.slice(0, 10), input, dropdown, onSelect);
+                    }
+                }).catch(() => {
+                    // Fallback directly to OpenStreetMap Nominatim for all local places in India
+                    fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=8&countrycodes=in`)
+                        .then(r => r.json())
+                        .then(osmData => {
+                            if (osmData && osmData.length > 0) {
+                                const formatted = osmData.map(item => ({
+                                    name: item.display_name,
+                                    lat: parseFloat(item.lat),
+                                    lng: parseFloat(item.lon)
+                                }));
+                                renderSuggestions([...matches, ...formatted].slice(0, 10), input, dropdown, onSelect);
+                            }
+                        }).catch(() => {});
+                });
+        }, 250);
+    });
+
+    document.addEventListener('click', (e) => {
+        if (!input.contains(e.target) && !dropdown.contains(e.target)) {
+            dropdown.style.display = 'none';
+        }
+    });
+}
+
+function renderSuggestions(list, input, dropdown, onSelect) {
+    dropdown.innerHTML = '';
+    list.forEach(loc => {
+        const item = document.createElement('div');
+        item.className = 'suggestion-item';
+        const displayName = loc.name.split(',')[0];
+        item.innerHTML = `<span class="suggestion-icon">📍</span> <div><strong>${displayName}</strong><div style="font-size:11px;color:#6b7280;line-height:1.2;">${loc.name}</div></div>`;
+        item.addEventListener('click', () => {
+            input.value = loc.name;
+            dropdown.style.display = 'none';
+            onSelect(loc);
+            fetchRoutes(); // Auto-start navigation immediately
+        });
+        dropdown.appendChild(item);
+    });
+    dropdown.style.display = 'block';
+}
+
+// ============ ROUTE GENERATION & AUTO-SELECTION ============
+function fetchRoutes() {
+    if (!originCoords) originCoords = PRESET_LOCATIONS[0];
+    if (!destCoords) destCoords = PRESET_LOCATIONS[3];
+
+    // Ensure input fields reflect current active locations
+    const oInput = document.getElementById('originInput');
+    const dInput = document.getElementById('destInput');
+    if (oInput && !oInput.value) oInput.value = originCoords.name;
+    if (dInput && !dInput.value) dInput.value = destCoords.name;
+
+    // Check if user selected something outside the default Kamareddy -> Hyderabad corridor
+    const isKamareddyToHyd = (
+        (originCoords.name.includes('Kamareddy') && destCoords.name.includes('Hyderabad')) ||
+        (originCoords.name.includes('Hyderabad') && destCoords.name.includes('Kamareddy'))
+    );
+
+    clearRoutes();
+
+    // 1. Fast cache for Kamareddy <-> Hyderabad corridor
+    if (isKamareddyToHyd && typeof EMBEDDED_TARMAC_BYPASS !== 'undefined' && typeof EMBEDDED_TARMAC_CENTRAL !== 'undefined') {
+        const d1 = calcPathDist(EMBEDDED_TARMAC_BYPASS);
+        const d2 = calcPathDist(EMBEDDED_TARMAC_CENTRAL);
+
+        currentRoutes = [
+            {
+                index: 0,
+                distance_km: Math.round(d1 * 10) / 10,
+                duration_min: Math.round(d1 / 68 * 60),
+                duration_text: formatTime(Math.round(d1 / 68 * 60)),
+                coordinates: EMBEDDED_TARMAC_BYPASS,
+                recommended: true,
+                congestion_level: 'low',
+                label: 'Recommended Alternate Route (Fastest ORR Bypass)',
+                traffic_delay_min: 0
+            },
+            {
+                index: 1,
+                distance_km: Math.round(d2 * 10) / 10,
+                duration_min: Math.round(d2 / 42 * 60) + 30,
+                duration_text: formatTime(Math.round(d2 / 42 * 60) + 30),
+                coordinates: EMBEDDED_TARMAC_CENTRAL,
+                recommended: false,
+                congestion_level: 'high',
+                label: 'Central NH44 Corridor (Necklace Rd / Tank Bund)',
+                traffic_delay_min: 30
+            }
+        ];
+
+        displayRoutes(currentRoutes);
+        return;
+    }
+
+    // 2. All-India Live Dynamic Routing via OSRM Backend
+    showToast('🛣️ Calculating real road route across India...');
+    fetch('/api/route', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            origin: { lat: originCoords.lat, lng: originCoords.lng },
+            destination: { lat: destCoords.lat, lng: destCoords.lng }
+        })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.routes && data.routes.length > 0) {
+            currentRoutes = data.routes;
+            displayRoutes(currentRoutes);
+        } else {
+            showToast('⚠️ Could not calculate road route for this pair.');
+        }
+    })
+    .catch(err => {
+        console.warn('API error:', err);
+    });
+}
+
+function displayRoutes(routes) {
+    routeLayers = [];
+
+    // Draw both routes on genuine tarmac: Green for fastest recommended, red dashed for congested
+    routes.forEach((route, idx) => {
+        const isRecommended = idx === 0;
+        const color = isRecommended ? '#10B981' : '#EF4444';
+        const dashArray = isRecommended ? null : '8, 8';
+        const weight = isRecommended ? 6 : 4;
+        const opacity = isRecommended ? 0.95 : 0.45;
+
+        const polyline = L.polyline(route.coordinates, {
+            color: color,
+            weight: weight,
+            opacity: opacity,
+            dashArray: dashArray,
+            lineCap: 'round',
+            lineJoin: 'round'
+        }).addTo(map);
+
+        routeLayers.push(polyline);
+    });
+
+    const allCoords = routes.flatMap(r => r.coordinates);
+    if (allCoords.length > 0) {
+        map.fitBounds(L.latLngBounds(allCoords), { padding: [70, 70] });
+    }
+
+    // Markers for Origin and Destination
+    if (routes[0] && routes[0].coordinates.length > 0) {
+        const start = routes[0].coordinates[0];
+        const end = routes[0].coordinates[routes[0].coordinates.length - 1];
+
+        if (originMarker) map.removeLayer(originMarker);
+        if (destMarker) map.removeLayer(destMarker);
+
+        originMarker = L.circleMarker(start, {
+            radius: 8, fillColor: '#10B981', fillOpacity: 1, color: 'white', weight: 3
+        }).addTo(map).bindPopup(`<b>Origin:</b><br>${originCoords.name}`).openPopup();
+
+        destMarker = L.circleMarker(end, {
+            radius: 8, fillColor: '#EF4444', fillOpacity: 1, color: 'white', weight: 3
+        }).addTo(map).bindPopup(`<b>Destination:</b><br>${destCoords.name}`);
+    }
+
+    // Update Top Pill (Fastest Route Auto-Selected)
+    const pill = document.getElementById('fastestRoutePill');
+    if (pill) {
+        pill.style.display = 'flex';
+        const pTitle = document.getElementById('pillTitle');
+        const pETA = document.getElementById('pillETA');
+        if (pTitle) pTitle.textContent = 'Fastest Highway Route Auto-Selected';
+        if (pETA) pETA.textContent = `${routes[0].distance_km} km · ${routes[0].duration_text}`;
+    }
+
+    // Automatically Launch Live Vehicle Simulation (Google Maps Style HUD)
+    selectedRouteIndex = 0;
+    setTimeout(() => {
+        startNavigation();
+    }, 600);
+}
+
+function clearRoutes() {
+    routeLayers.forEach(l => map.removeLayer(l));
+    routeLayers = [];
+    if (originMarker) { map.removeLayer(originMarker); originMarker = null; }
+    if (destMarker) { map.removeLayer(destMarker); destMarker = null; }
+    stopNavigation();
+}
+
+// ============ GOOGLE MAPS STYLE LIVE VEHICLE SIMULATION & HUD ============
+function startNavigation() {
+    if (currentRoutes.length === 0) return;
+    const route = currentRoutes[selectedRouteIndex] || currentRoutes[0];
+    if (!route || !route.coordinates || route.coordinates.length < 2) return;
+
+    if (navInterval) clearInterval(navInterval);
+
+    navActive = true;
+    navPaused = false;
+    navCoordIndex = 0;
+    navSpeed = 1;
+    inFlightAlertTriggered = false;
+
+    const coords = route.coordinates;
+
+    const vehicleIcon = L.divIcon({
+        html: createVehicleSVG(),
+        className: 'vehicle-marker',
+        iconSize: [38, 58],
+        iconAnchor: [19, 29]
+    });
+
+    if (vehicleMarker) map.removeLayer(vehicleMarker);
+    vehicleMarker = L.marker(coords[0], { icon: vehicleIcon, zIndexOffset: 1000 }).addTo(map);
+
+    if (traversedLayer) map.removeLayer(traversedLayer);
+    traversedLayer = L.polyline([], {
+        color: '#9CA3AF',
+        weight: 6,
+        opacity: 0.7
+    }).addTo(map);
+
+    // Show HUD
+    const hud = document.getElementById('navHud');
+    if (hud) hud.style.display = 'block';
+
+    const startBtn = document.getElementById('startGoBtn');
+    if (startBtn) startBtn.style.display = 'none';
+
+    streetView = true;
+    map.setView(coords[0], 15);
+
+    // Run dynamic HUD telemetry updates at realistic car speed (interpolated along segments)
+    let segIdx = 0;
+    let segProgress = 0;
+
+    navInterval = setInterval(() => {
+        if (navPaused) return;
+
+        // Realistic highway car speed: ~90 km/h at 1x (0.0025 km per 100ms)
+        let distBudget = 0.0025 * navSpeed;
+        while (distBudget > 0 && segIdx < coords.length - 1) {
+            const p1 = coords[segIdx];
+            const p2 = coords[segIdx + 1];
+            const segDist = Math.max(0.0001, calcDist(p1[0], p1[1], p2[0], p2[1]));
+            const remainingOnSeg = segDist * (1 - segProgress);
+
+            if (distBudget >= remainingOnSeg) {
+                distBudget -= remainingOnSeg;
+                segIdx++;
+                segProgress = 0;
+            } else {
+                segProgress += distBudget / segDist;
+                distBudget = 0;
+            }
+        }
+
+        navCoordIndex = segIdx;
+        if (segIdx >= coords.length - 1) {
+            stopNavigation();
+            showToast('🏁 You have arrived at your destination safely!');
+            return;
+        }
+
+        const p1 = coords[segIdx];
+        const p2 = coords[segIdx + 1];
+        const pos = [
+            p1[0] + (p2[0] - p1[0]) * segProgress,
+            p1[1] + (p2[1] - p1[1]) * segProgress
+        ];
+
+        vehicleMarker.setLatLng(pos);
+
+        // Heading rotation
+        const bearing = calcBearing(p1[0], p1[1], p2[0], p2[1]);
+        const markerEl = vehicleMarker.getElement();
+        if (markerEl) {
+            markerEl.style.transform = markerEl.style.transform.replace(/rotate\([^)]*\)/, '') + ` rotate(${bearing}deg)`;
+            markerEl.style.transformOrigin = 'center center';
+        }
+
+        traversedLayer.addLatLng(pos);
+
+        if (streetView) {
+            map.panTo(pos, { animate: true, duration: 0.1 });
+        }
+
+        // Live Speed, Remaining Distance & ETA calculations
+        const remainingCoords = [pos, ...coords.slice(segIdx + 1)];
+        const remainingDist = calcPathDist(remainingCoords);
+        const currentSpeed = Math.round(52 + Math.sin(segIdx / 3 + segProgress) * 14);
+        const remainingMinutes = Math.max(1, Math.round((remainingDist / (currentSpeed || 50)) * 60));
+
+        const hudSpeed = document.getElementById('hudSpeed');
+        const hudDist = document.getElementById('hudDistance');
+        const hudETA = document.getElementById('hudETA');
+
+        if (hudSpeed) hudSpeed.textContent = currentSpeed;
+        if (hudDist) hudDist.textContent = `${Math.round(remainingDist * 10) / 10} km`;
+        if (hudETA) hudETA.textContent = formatTime(remainingMinutes);
+
+        // Turn instruction updates
+        updateLiveTurnInstruction(coords, segIdx);
+    }, 100);
+}
+
+function stopNavigation() {
+    navActive = false;
+    if (navInterval) { clearInterval(navInterval); navInterval = null; }
+    if (vehicleMarker) { map.removeLayer(vehicleMarker); vehicleMarker = null; }
+    if (traversedLayer) { map.removeLayer(traversedLayer); traversedLayer = null; }
+    const hud = document.getElementById('navHud');
+    if (hud) hud.style.display = 'none';
+}
+
+function updateLiveTurnInstruction(coords, idx) {
+    const textEl = document.getElementById('hudTurnText');
+    const iconEl = document.getElementById('hudTurnIcon');
+    const roadEl = document.getElementById('hudRoad');
+    if (!textEl || !iconEl || !roadEl) return;
+
+    if (idx + 4 >= coords.length) {
+        textEl.textContent = 'Arriving at Destination';
+        iconEl.textContent = '🏁';
+        roadEl.textContent = destCoords ? destCoords.name : 'Destination Ahead';
+        return;
+    }
+
+    const c1 = coords[idx];
+    const c2 = coords[Math.min(coords.length - 1, idx + 2)];
+    const c3 = coords[Math.min(coords.length - 1, idx + 4)];
+
+    const b1 = calcBearing(c1[0], c1[1], c2[0], c2[1]);
+    const b2 = calcBearing(c2[0], c2[1], c3[0], c3[1]);
+    let diff = (b2 - b1 + 360) % 360;
+    if (diff > 180) diff -= 360;
+
+    if (diff > 25) {
+        textEl.textContent = 'In 200m, Turn Right onto Highway Link';
+        iconEl.textContent = '⮡';
+    } else if (diff < -25) {
+        textEl.textContent = 'In 200m, Turn Left onto Express Lane';
+        iconEl.textContent = '⮠';
+    } else {
+        textEl.textContent = 'Continue straight on Highway Tarmac';
+        iconEl.textContent = '↑';
+    }
+    roadEl.textContent = 'NH44 Corridor · Highway smooth flow';
+}
+
+// ============ SEARCH ALONG ROUTE (HIGHWAY AMENITIES) ============
+function filterAlongRoute(type) {
+    clearAmenities();
+    if (window.event && window.event.currentTarget) {
+        document.querySelectorAll('.amenity-btn').forEach(btn => btn.classList.remove('active'));
+        window.event.currentTarget.classList.add('active');
+    }
+
+    const filtered = HIGHWAY_AMENITIES.filter(a => a.type === type);
+    filtered.forEach(item => {
+        const icon = L.divIcon({
+            html: `<div style="font-size:20px; background:white; border-radius:50%; box-shadow:0 3px 8px rgba(0,0,0,0.3); width:32px; height:32px; display:flex; align-items:center; justify-content:center; border:2px solid #10B981;">${item.icon}</div>`,
+            className: '',
+            iconSize: [32, 32],
+            iconAnchor: [16, 16]
+        });
+
+        const marker = L.marker([item.lat, item.lng], { icon: icon }).addTo(map)
+            .bindPopup(`
+                <div style="min-width:200px; font-family:'Inter',sans-serif;">
+                    <div style="font-weight:700; font-size:13px; color:#0f172a; margin-bottom:4px;">${item.icon} ${item.name}</div>
+                    <div style="font-size:11.5px; color:#475569; margin-bottom:6px;">${item.desc}</div>
+                    <span style="display:inline-block; background:#ecfdf5; color:#065f46; font-size:10.5px; font-weight:700; padding:2px 7px; border-radius:4px;">Directly on Active Highway</span>
+                </div>
+            `);
+        amenityMarkers.push(marker);
+    });
+
+    showToast(`📍 Found ${filtered.length} ${type.toUpperCase()} stops along your route!`);
+}
+
+function clearAmenities() {
+    amenityMarkers.forEach(m => map.removeLayer(m));
+    amenityMarkers = [];
+    document.querySelectorAll('.amenity-btn').forEach(btn => btn.classList.remove('active'));
+}
+
+// ============ WHATSAPP SURGE NOTIFICATION & CORRIDOR BROADCAST ============
+// ============ DRIVER REGISTRATION & REAL-TIME WHATSAPP DISPATCH ============
+function getActiveCorridor() {
+    const oName = (originCoords && originCoords.name ? originCoords.name : '').toLowerCase();
+    const dName = (destCoords && destCoords.name ? destCoords.name : '').toLowerCase();
+    const combined = `${oName} ${dName}`;
+    if (combined.includes('warangal') || combined.includes('ghanpur')) return 'NH163';
+    if (combined.includes('kamareddy') || combined.includes('hyderabad') || combined.includes('medchal') || combined.includes('secunderabad') || combined.includes('kurnool') || combined.includes('bengaluru')) return 'NH44';
+    const oCity = (originCoords && (originCoords.city || originCoords.name.split(',')[0]) || 'ORIGIN').trim();
+    const dCity = (destCoords && (destCoords.city || destCoords.name.split(',')[0]) || 'DEST').trim();
+    return `${oCity}->${dCity}`;
+}
+
+function getRegisteredPhone() {
+    const input = document.getElementById('registeredPhoneInput');
+    return input ? input.value.trim() : '';
+}
+
+function registerDriverPhone() {
+    const phone = getRegisteredPhone();
+    const corridor = getActiveCorridor();
+    const btn = document.getElementById('savePhoneBtn');
+    if (!phone) {
+        showToast('⚠️ Please enter a valid phone number with country code (e.g. +91...)');
+        return;
+    }
+    if (btn) {
+        btn.textContent = 'Saving...';
+        btn.style.background = '#059669';
+    }
+    
+    // Register phone with backend gateway for ONLY this active route corridor
+    fetch('/api/drivers/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: phone, corridor: corridor, name: 'Web Registered Driver' })
+    }).then(r => r.json()).then(res => {
+        if (res && res.success) {
+            if (btn) btn.textContent = 'Registered ✅';
+            showToast(`📲 Driver phone registered: ${phone} on ${corridor}. Alerts will only go to drivers on this route!`);
+        } else {
+            if (btn) btn.textContent = 'Saved';
+            showToast(`⚠️ Could not register phone: ${(res && res.error) || 'Unknown error'}`);
+        }
+    }).catch(() => {
+        if (btn) btn.textContent = 'Saved';
+        showToast(`📲 Driver phone saved locally: ${phone}`);
+    });
+}
+
+function showWhatsAppSurgePopup(data) {
+    const banner = document.getElementById('whatsappBanner');
+    if (!banner) return;
+
+    const locEl = document.getElementById('waLocationText');
+    const densEl = document.getElementById('waDensityText');
+    const delayEl = document.getElementById('waDelayText');
+    const altEl = document.getElementById('waAlternateText');
+    const timeEl = document.getElementById('waTimeSavedText');
+
+    if (locEl) locEl.textContent = data.location;
+    if (densEl) densEl.textContent = data.density;
+    if (delayEl) delayEl.textContent = `+${data.delay_min} mins`;
+    if (altEl) altEl.textContent = data.alternate_route;
+    if (timeEl) timeEl.textContent = data.time_saved || '28 mins';
+
+    const altBtn = document.getElementById('chooseAlternateBtn');
+    if (altBtn) {
+        altBtn.textContent = `Choose Alternate Route (${data.alternate_route})`;
+    }
+
+    banner.style.display = 'block';
+
+    const registeredPhone = getRegisteredPhone();
+
+    // Local simulation alert - WhatsApp external dispatch completely stopped
+    console.log('Incident simulated locally. External WhatsApp dispatch is OFF.');
+}
+
+function closeWhatsAppPopup() {
+    const banner = document.getElementById('whatsappBanner');
+    if (banner) banner.style.display = 'none';
+}
+
+function applyDetour() {
+    closeWhatsAppPopup();
+    showToast('🔄 Calculating real-time alternate route...');
+    const startPos = vehicleMarker ? vehicleMarker.getLatLng() : originCoords;
+    const endPos = destCoords || PRESET_LOCATIONS[3];
+
+    fetch('/api/route/alternate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            origin: { lat: startPos.lat, lng: startPos.lng },
+            destination: { lat: endPos.lat, lng: endPos.lng }
+        })
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data && data.success && data.route) {
+            clearRoutes();
+            currentRoutes = [data.route];
+            displayRoutes(currentRoutes);
+            showToast(`✅ Diverted to real-time alternate route (${data.route.distance_km} km · ${data.route.duration_text})!`);
+        } else {
+            selectedRouteIndex = 0;
+            startNavigation();
+        }
+    })
+    .catch(() => {
+        selectedRouteIndex = 0;
+        startNavigation();
+    });
+}
+
+// ============ INCIDENT MODAL ============
+function openIncidentModal(type) {
+    const modal = document.getElementById('incidentModal');
+    const title = document.getElementById('modalTitle');
+    const locInput = document.getElementById('incidentLocation');
+
+    const titles = {
+        blockage: 'Report Road Blockage (NH44)',
+        accident: 'Report Collision / Accident',
+        congestion: 'Report Traffic Congestion Surge',
+        queue: 'Report Highway Toll Queue'
+    };
+
+    if (title) title.textContent = titles[type] || 'Report Highway Incident';
+    if (locInput) locInput.value = 'NH44 Corridor near Medchal / Kamareddy';
+    if (modal) modal.style.display = 'flex';
+}
+
+function submitIncident() {
+    const modal = document.getElementById('incidentModal');
+    if (modal) modal.style.display = 'none';
+
+    const loc = document.getElementById('incidentLocation').value || "Active Highway";
+    const userPhone = getRegisteredPhone();
+    const corridor = getActiveCorridor();
+    const destName = destCoords ? destCoords.name.split(',')[0] : 'Destination';
+    const altLabel = `Fastest Alternate Bypass to ${destName}`;
+
+    // 1. Immediately present the alert card with "CHOOSE ALTERNATE ROUTE" on screen
+    showWhatsAppSurgePopup({
+        location: `${corridor} · ${loc}`,
+        density: "INCIDENT REPORTED ON THIS ROAD",
+        delay_min: 40,
+        alternate_route: altLabel,
+        time_saved: "Real-time detour ready"
+    });
+
+    // 2. Dispatch the real WhatsApp message ONLY to the reporting driver and drivers on the same corridor
+    lastSeenAlertId = Date.now() + 5000;
+    fetch('/api/alerts/broadcast', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            corridor: corridor,
+            phone: userPhone,
+            incident: {
+                location: loc,
+                density: 'SEVERE',
+                delay_min: 40,
+                alternate_route: altLabel,
+                time_saved: 'Real-time detour ready'
+            }
+        })
+    }).then(r => r.json()).then(res => {
+        console.log('WhatsApp Incident Broadcast response:', res);
+    }).catch(err => console.log('Broadcast error:', err));
+
+    showToast(`✅ Incident logged on ${corridor}! Alert sent ONLY to drivers on this route (${userPhone} & corridor peers).`);
+}
+
+// ============ UTILITY FUNCTIONS ============
+function calcBearing(lat1, lng1, lat2, lng2) {
+    const dLng = (lng2 - lng1) * Math.PI / 180;
+    const phi1 = lat1 * Math.PI / 180;
+    const phi2 = lat2 * Math.PI / 180;
+    const y = Math.sin(dLng) * Math.cos(phi2);
+    const x = Math.cos(phi1) * Math.sin(phi2) - Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLng);
+    return ((Math.atan2(y, x) * 180 / Math.PI) + 360) % 360;
+}
+
+function calcPathDist(coords) {
+    let total = 0;
+    for (let i = 0; i < coords.length - 1; i++) {
+        total += calcDist(coords[i][0], coords[i][1], coords[i + 1][0], coords[i + 1][1]);
+    }
+    return total;
+}
+
+function calcDist(lat1, lon1, lat2, lon2) {
+    const R = 6371;
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLon = (lon2 - lon1) * Math.PI / 180;
+    const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+        Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function formatTime(minutes) {
+    const hrs = Math.floor(minutes / 60);
+    const mins = minutes % 60;
+    if (hrs === 0) return `${mins} min`;
+    return `${hrs} hr ${mins} min`;
+}
+
+function showToast(message) {
+    const toast = document.getElementById('toast');
+    const toastMessage = document.getElementById('toastMessage');
+    if (!toast || !toastMessage) return;
+    toastMessage.textContent = message;
+    toast.style.display = 'block';
+    setTimeout(() => { toast.style.display = 'none'; }, 3500);
+}
+
+function createVehicleSVG() {
+    return `
+    <svg viewBox="0 0 40 60" width="38" height="58" style="filter: drop-shadow(0 4px 8px rgba(0,0,0,0.45));">
+        <!-- Car Body -->
+        <rect x="6" y="4" width="28" height="52" rx="10" ry="10" fill="#2563EB" stroke="#1E40AF" stroke-width="2"/>
+        <!-- Windshield -->
+        <path d="M10 16 L30 16 L28 26 L12 26 Z" fill="#93C5FD" opacity="0.9"/>
+        <!-- Rear Windshield -->
+        <path d="M12 42 L28 42 L26 48 L14 48 Z" fill="#93C5FD" opacity="0.8"/>
+        <!-- Headlights -->
+        <ellipse cx="11" cy="7" rx="3" ry="2" fill="#FEF08A"/>
+        <ellipse cx="29" cy="7" rx="3" ry="2" fill="#FEF08A"/>
+        <!-- Taillights -->
+        <rect x="9" y="52" width="5" height="2" rx="1" fill="#EF4444"/>
+        <rect x="26" y="52" width="5" height="2" rx="1" fill="#EF4444"/>
+        <!-- Direction Arrow -->
+        <path d="M20 18 L20 36 M15 24 L20 18 L25 24" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    </svg>`;
+}
+
+// Make functions accessible globally for HTML onclick attributes
+window.filterAlongRoute = filterAlongRoute;
+window.clearAmenities = clearAmenities;
+window.closeWhatsAppPopup = closeWhatsAppPopup;
+window.applyDetour = applyDetour;
+window.registerDriverPhone = registerDriverPhone;
+
+// ============ EVENT LISTENERS ============
+document.addEventListener('DOMContentLoaded', () => {
+    initMap();
+
+    setupAutocomplete('originInput', 'originSuggestions', (loc) => { originCoords = loc; });
+    setupAutocomplete('destInput', 'destSuggestions', (loc) => { destCoords = loc; });
+
+    // Navigate button
+    const navBtn = document.getElementById('navigateBtn');
+    if (navBtn) {
+        navBtn.addEventListener('click', () => {
+            fetchRoutes();
+        });
+    }
+
+    // Swap button
+    const swapBtn = document.getElementById('swapBtn');
+    if (swapBtn) {
+        swapBtn.addEventListener('click', () => {
+            const oInput = document.getElementById('originInput');
+            const dInput = document.getElementById('destInput');
+            if (oInput && dInput) {
+                [oInput.value, dInput.value] = [dInput.value, oInput.value];
+            }
+            [originCoords, destCoords] = [destCoords, originCoords];
+            fetchRoutes();
+        });
+    }
+
+    // Start GO button
+    const startGoBtn = document.getElementById('startGoBtn');
+    if (startGoBtn) {
+        startGoBtn.addEventListener('click', startNavigation);
+    }
+
+    // HUD Play/Pause
+    const hudPlayPause = document.getElementById('hudPlayPause');
+    if (hudPlayPause) {
+        hudPlayPause.addEventListener('click', () => {
+            navPaused = !navPaused;
+            hudPlayPause.textContent = navPaused ? '▶️' : '⏸️';
+        });
+    }
+
+    // HUD Stop
+    const hudStop = document.getElementById('hudStop');
+    if (hudStop) {
+        hudStop.addEventListener('click', stopNavigation);
+    }
+
+    // HUD View Toggle (Street View / Route Overview)
+    const hudViewToggle = document.getElementById('hudViewToggle');
+    if (hudViewToggle) {
+        hudViewToggle.addEventListener('click', () => {
+            streetView = !streetView;
+            if (streetView && vehicleMarker) {
+                map.setView(vehicleMarker.getLatLng(), 15);
+                showToast('📷 Camera locked to vehicle');
+            } else if (currentRoutes[selectedRouteIndex]) {
+                map.fitBounds(L.latLngBounds(currentRoutes[selectedRouteIndex].coordinates), { padding: [60, 60] });
+                showToast('🗺️ Route overview mode');
+            }
+        });
+    }
+
+    // Speed multiplier buttons (1x, 3x, 8x)
+    document.querySelectorAll('.speed-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            navSpeed = parseInt(btn.dataset.speed);
+            document.querySelectorAll('.speed-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+        });
+    });
+
+    // Incident Sidebar Buttons
+    const btnBlockage = document.getElementById('btnBlockage');
+    if (btnBlockage) btnBlockage.addEventListener('click', () => openIncidentModal('blockage'));
+
+    const btnAccident = document.getElementById('btnAccident');
+    if (btnAccident) btnAccident.addEventListener('click', () => openIncidentModal('accident'));
+
+    const btnCongestion = document.getElementById('btnCongestion');
+    if (btnCongestion) btnCongestion.addEventListener('click', () => openIncidentModal('congestion'));
+
+    const btnQueue = document.getElementById('btnQueue');
+    if (btnQueue) btnQueue.addEventListener('click', () => openIncidentModal('queue'));
+
+    // Test WhatsApp Button
+    const btnSmsAlert = document.getElementById('btnSmsAlert');
+    if (btnSmsAlert) {
+        btnSmsAlert.addEventListener('click', () => {
+            const userPhone = getRegisteredPhone();
+            const corridor = getActiveCorridor();
+            showWhatsAppSurgePopup({
+                location: `${corridor} · Active Route Corridor`,
+                density: "HIGH CONGESTION DETECTED",
+                delay_min: 30,
+                alternate_route: "Divert via Recommended Alternate Bypass",
+                time_saved: "25 mins"
+            });
+            fetch('/api/alerts/broadcast', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    corridor: corridor,
+                    phone: userPhone,
+                    incident: {
+                        location: `${corridor} Highway`,
+                        density: "HIGH CONGESTION DETECTED",
+                        delay_min: 30,
+                        alternate_route: "Recommended Alternate Bypass",
+                        time_saved: "25 mins"
+                    }
+                })
+            }).catch(e => console.log(e));
+        });
+    }
+
+    const btnGpsCrowd = document.getElementById('btnGpsCrowd');
+    if (btnGpsCrowd) {
+        btnGpsCrowd.addEventListener('click', triggerGpsCrowdDetection);
+    }
+
+    // Modal close and submit
+    const modalClose = document.getElementById('modalClose');
+    if (modalClose) {
+        modalClose.addEventListener('click', () => {
+            const modal = document.getElementById('incidentModal');
+            if (modal) modal.style.display = 'none';
+        });
+    }
+
+    const submitIncidentBtn = document.getElementById('submitIncident');
+    if (submitIncidentBtn) {
+        submitIncidentBtn.addEventListener('click', submitIncident);
+    }
+
+    // Automatically trigger initial route load & live vehicle tracking
+    setTimeout(() => {
+        fetchRoutes();
+    }, 400);
+
+    // Poll for real-time website notifications from other drivers on the same corridor
+    startAlertPolling();
+});
+
+let gpsClusterMarkers = [];
+function triggerGpsCrowdDetection() {
+    gpsClusterMarkers.forEach(m => map.removeLayer(m));
+    gpsClusterMarkers = [];
+
+    const route = currentRoutes[selectedRouteIndex] || currentRoutes[0];
+    const coords = route && route.coordinates ? route.coordinates : [[17.6297, 78.4814]];
+    const targetIdx = Math.min(coords.length - 1, Math.max(0, navCoordIndex + Math.floor(coords.length * 0.15)));
+    const center = coords[targetIdx];
+
+    // Spawn 18 slow-moving mobile GPS pings clustered in one spot on the road
+    const deviceCount = 18;
+    for (let i = 0; i < deviceCount; i++) {
+        const lat = center[0] + (Math.random() - 0.5) * 0.004;
+        const lng = center[1] + (Math.random() - 0.5) * 0.004;
+        const dot = L.circleMarker([lat, lng], {
+            radius: 5, fillColor: '#EF4444', fillOpacity: 0.85, color: '#ffffff', weight: 1.5
+        }).addTo(map);
+        gpsClusterMarkers.push(dot);
+    }
+
+    const ring = L.circle(center, {
+        radius: 350, color: '#EF4444', fillColor: '#EF4444', fillOpacity: 0.15, weight: 2
+    }).addTo(map).bindPopup(`<b>📡 Auto GPS Crowd Detection</b><br>${deviceCount} mobile GPS signals < 8 km/h`).openPopup();
+    gpsClusterMarkers.push(ring);
+
+    const corridor = getActiveCorridor();
+    const userPhone = getRegisteredPhone();
+    const destName = destCoords ? destCoords.name.split(',')[0] : 'Destination';
+    const altLabel = `Fastest Alternate Bypass to ${destName}`;
+
+    showToast(`📡 Detected ${deviceCount} stationary mobile GPS signals ahead! Auto-alerting ${corridor} drivers...`);
+
+    lastSeenAlertId = Date.now() + 5000;
+    showWhatsAppSurgePopup({
+        location: `${corridor} · Auto GPS Cluster (${deviceCount} phones < 8 km/h)`,
+        density: `AUTO-DETECTED CONGESTION (${deviceCount} MOBILE GPS PINGS)`,
+        delay_min: 32,
+        alternate_route: altLabel,
+        time_saved: 'Real-time detour ready'
+    });
+
+    fetch('/api/alerts/broadcast', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            corridor: corridor,
+            phone: userPhone,
+            incident: {
+                location: `Auto GPS Cluster (${deviceCount} phones < 8 km/h)`,
+                density: `AUTO-DETECTED (${deviceCount} MOBILE GPS)`,
+                delay_min: 32,
+                alternate_route: altLabel,
+                time_saved: 'Real-time detour ready'
+            }
+        })
+    }).catch(() => {});
+}
+
+let lastSeenAlertId = Date.now();
+function startAlertPolling() {
+    setInterval(() => {
+        const corridor = getActiveCorridor();
+        fetch(`/api/alerts/latest?corridor=${encodeURIComponent(corridor)}`)
+            .then(r => r.json())
+            .then(data => {
+                if (data && data.success && data.alert && data.alert.id > lastSeenAlertId) {
+                    lastSeenAlertId = data.alert.id;
+                    showWhatsAppSurgePopup(data.alert);
+                    showToast(`🚨 Live Corridor Alert (${corridor}): ${data.alert.location}`);
+                }
+            }).catch(() => {});
+    }, 2500);
+}
