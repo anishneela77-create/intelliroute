@@ -1,0 +1,14 @@
+# Secrets & local config
+whatsapp_config.env
+.env
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Temporary test scripts
+test_*.py
+check_*.py
+inspect_*.py
+list_*.py
+read_*.py
