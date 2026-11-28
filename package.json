@@ -1,0 +1,19 @@
+{
+  "name": "intelliroute",
+  "version": "1.0.0",
+  "description": "AI-powered smart traffic and navigation web application with multi-route evaluation and live HUD navigation.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "keywords": [
+    "traffic",
+    "route-optimization",
+    "navigation",
+    "osrm",
+    "leaflet",
+    "smart-city"
+  ],
+  "author": "IntelliRoute Team",
+  "license": "MIT"
+}
