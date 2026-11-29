@@ -124,8 +124,8 @@ class NotificationGateway:
             if not phone:
                 continue
             now_ts = datetime.now().timestamp()
-            # 5s safety cooldown per number (prevents double-clicks while allowing back-to-back demos)
-            if phone in self.last_sent_time and (now_ts - self.last_sent_time[phone]) < 5:
+            # 1s safety cooldown per number (prevents double-clicks while allowing rapid demos)
+            if phone in self.last_sent_time and (now_ts - self.last_sent_time[phone]) < 1:
                 print(f"  ⏳ [COOLDOWN] Skipping duplicate push to {phone}")
                 continue
 
