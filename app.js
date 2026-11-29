@@ -558,6 +558,7 @@ function registerDriverPhone() {
         showToast('⚠️ Please enter a valid phone number with country code (e.g. +91...)');
         return;
     }
+    try { localStorage.setItem('intelliroute_driver_phone', phone); } catch (e) {}
     if (btn) {
         btn.textContent = 'Saving...';
         btn.style.background = '#059669';
@@ -915,6 +916,22 @@ document.addEventListener('DOMContentLoaded', () => {
     if (submitIncidentBtn) {
         submitIncidentBtn.addEventListener('click', submitIncident);
     }
+
+    // Restore saved driver phone number from this device automatically
+    try {
+        const savedPhone = localStorage.getItem('intelliroute_driver_phone');
+        const phoneInput = document.getElementById('registeredPhoneInput');
+        if (savedPhone && phoneInput) {
+            phoneInput.value = savedPhone;
+            const saveBtn = document.getElementById('savePhoneBtn');
+            if (saveBtn) saveBtn.textContent = 'Registered ✅';
+            fetch('/api/drivers/register', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ phone: savedPhone, corridor: getActiveCorridor(), name: 'Web Registered Driver' })
+            }).catch(() => {});
+        }
+    } catch (e) {}
 
     // Automatically trigger initial route load & live vehicle tracking
     setTimeout(() => {
