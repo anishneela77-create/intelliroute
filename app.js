@@ -550,6 +550,20 @@ function getRegisteredPhone() {
     return input ? input.value.trim() : '';
 }
 
+function editDriverPhone() {
+    const input = document.getElementById('registeredPhoneInput');
+    const saveBtn = document.getElementById('savePhoneBtn');
+    if (input) {
+        input.removeAttribute('readonly');
+        input.focus();
+        input.select();
+    }
+    if (saveBtn) {
+        saveBtn.textContent = 'Save';
+        saveBtn.style.background = '#10b981';
+    }
+}
+
 function registerDriverPhone() {
     const phone = getRegisteredPhone();
     const corridor = getActiveCorridor();
@@ -779,6 +793,7 @@ window.clearAmenities = clearAmenities;
 window.closeWhatsAppPopup = closeWhatsAppPopup;
 window.applyDetour = applyDetour;
 window.registerDriverPhone = registerDriverPhone;
+window.editDriverPhone = editDriverPhone;
 
 // ============ EVENT LISTENERS ============
 document.addEventListener('DOMContentLoaded', () => {
