@@ -1,0 +1,116 @@
+%PDF-1.4
+1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
+2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj
+3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >> endobj
+4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj
+5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >> endobj
+6 0 obj << /Length 3028 >> stream
+BT
+/F2 17 Tf
+1 0 0 1 46 748 Tm
+(IntelliRoute - Emergency Context & Recovery Sheet) Tj
+/F2 10 Tf
+1 0 0 1 46 725 Tm
+(Theme: Artificial Intelligence \(AI\) for Better Life | Pure Software \(No Hardware\)) Tj
+/F1 5 Tf
+1 0 0 1 46 709 Tm
+() Tj
+/F2 12 Tf
+1 0 0 1 46 698 Tm
+(1. Live URLs & GitHub) Tj
+/F1 9.5 Tf
+1 0 0 1 46 680 Tm
+(- Vercel \(Primary\):     https://intelliroute-bf2t.vercel.app) Tj
+/F1 9.5 Tf
+1 0 0 1 46 664.5 Tm
+(- Vercel \(Git Main\):    https://intelliroute-bf2t-git-main-anishneela77-create.vercel.app) Tj
+/F1 9.5 Tf
+1 0 0 1 46 649.0 Tm
+(- Vercel \(Deployment\):  https://intelliroute-bf2t-pbdlqtuwh-anishneela77-create.vercel.app) Tj
+/F1 9.5 Tf
+1 0 0 1 46 633.5 Tm
+(- Render:               https://intelliroute-8qtk.onrender.com) Tj
+/F1 9.5 Tf
+1 0 0 1 46 618.0 Tm
+(- Railway:              https://web-production-2251cbda.up.railway.app) Tj
+/F1 9.5 Tf
+1 0 0 1 46 602.5 Tm
+(- PythonAnywhere:       https://anish77.pythonanywhere.com) Tj
+/F1 9.5 Tf
+1 0 0 1 46 587.0 Tm
+(- GitHub:               https://github.com/anishneela77-create/intelliroute) Tj
+/F1 5 Tf
+1 0 0 1 46 571.5 Tm
+() Tj
+/F2 12 Tf
+1 0 0 1 46 560.5 Tm
+(2. Architecture & Key Files) Tj
+/F1 9.5 Tf
+1 0 0 1 46 542.5 Tm
+(- server.py: Python HTTP + API server \(/api/route, /api/route/alternate, /api/geocode,) Tj
+/F1 9.5 Tf
+1 0 0 1 46 527.0 Tm
+(  /api/drivers/register, /api/alerts/broadcast, /api/alerts/latest\). Reads $PORT.) Tj
+/F1 9.5 Tf
+1 0 0 1 46 511.5 Tm
+(- app.js: Leaflet map, 1-finger drag, All-India Nominatim + OSRM routing, realistic car) Tj
+/F1 9.5 Tf
+1 0 0 1 46 496.0 Tm
+(  speed \(~90 km/h at 1x\), localStorage phone persistence, Edit/Save, GPS Crowd, polling.) Tj
+/F1 9.5 Tf
+1 0 0 1 46 480.5 Tm
+(- notification_gateway.py: Corridor-filtered WhatsApp alerts via Green-API \(1s cooldown\).) Tj
+/F1 9.5 Tf
+1 0 0 1 46 465.0 Tm
+(- api/index.py & vercel.json: Vercel Python serverless adapter preserving /api/* paths.) Tj
+/F1 9.5 Tf
+1 0 0 1 46 449.5 Tm
+(- Dockerfile, Procfile, requirements.txt: Container & PaaS deploy configs.) Tj
+/F1 5 Tf
+1 0 0 1 46 434.0 Tm
+() Tj
+/F2 12 Tf
+1 0 0 1 46 423.0 Tm
+(3. Environment Variables \(Set on Vercel / Render / Railway / PythonAnywhere\)) Tj
+/F1 9.5 Tf
+1 0 0 1 46 405.0 Tm
+(- GREEN_API_ID_INSTANCE = 710722816562) Tj
+/F1 9.5 Tf
+1 0 0 1 46 389.5 Tm
+(- GREEN_API_TOKEN_INSTANCE = 3397bd8f4b1942fa8fce6ae4f0644442d86c63bb0e8c4f49bb) Tj
+/F1 9.5 Tf
+1 0 0 1 46 374.0 Tm
+(- Local secret file \(excluded from GitHub\): whatsapp_config.env) Tj
+/F1 5 Tf
+1 0 0 1 46 358.5 Tm
+() Tj
+/F2 12 Tf
+1 0 0 1 46 347.5 Tm
+(4. Emergency Commands \(If Running From Pendrive on Another Laptop\)) Tj
+/F1 9.5 Tf
+1 0 0 1 46 329.5 Tm
+(- Start locally:  python server.py   -> open http://127.0.0.1:5500) Tj
+/F1 9.5 Tf
+1 0 0 1 46 314.0 Tm
+(- Push to GitHub: python upload_to_github.py) Tj
+/F1 9.5 Tf
+1 0 0 1 46 298.5 Tm
+(- Note: If testing with +917386538415, WhatsApp puts self-messages in '\(You\)' chat.) Tj
+/F1 9.5 Tf
+1 0 0 1 46 283.0 Tm
+(- Note: For demo, enter any number in '+91 Driver Phone', click Save, then 'GPS Crowd'.) Tj
+ET
+endstream endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000251 00000 n 
+0000000321 00000 n 
+0000000396 00000 n 
+trailer << /Size 7 /Root 1 0 R >>
+startxref
+3476
+%%EOF
