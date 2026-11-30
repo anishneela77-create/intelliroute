@@ -75,8 +75,8 @@ def fetch_live_osrm_route(o_lng, o_lat, d_lng, d_lat, waypoint=None):
             data = json.loads(res.read().decode('utf-8'))
             if data.get('code') == 'Ok' and data.get('routes'):
                 coords = [[round(lat, 5), round(lng, 5)] for lng, lat in data['routes'][0]['geometry']['coordinates']]
-                # Subsample to keep rendering silky smooth
-                step = max(1, len(coords) // 160)
+                # Keep high-detail tarmac geometry so street-level turns stay on the road
+                step = max(1, len(coords) // 800)
                 subsampled = [coords[i] for i in range(0, len(coords), step)]
                 if coords[-1] not in subsampled:
                     subsampled.append(coords[-1])
@@ -366,7 +366,7 @@ class IntelliRouteHandler(SimpleHTTPRequestHandler):
                     chosen = routes_list[1] if len(routes_list) > 1 else (routes_list[0] if routes_list else None)
                     if chosen:
                         coords = [[round(lat, 5), round(lng, 5)] for lng, lat in chosen['geometry']['coordinates']]
-                        step = max(1, len(coords) // 160)
+                        step = max(1, len(coords) // 800)
                         sub = [coords[i] for i in range(0, len(coords), step)]
                         if coords[-1] not in sub:
                             sub.append(coords[-1])
