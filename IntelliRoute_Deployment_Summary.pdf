@@ -1,0 +1,98 @@
+%PDF-1.4
+1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
+2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj
+3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >> endobj
+4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj
+5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >> endobj
+6 0 obj << /Length 2332 >> stream
+BT
+/F2 20 Tf
+1 0 0 1 54 740 Tm
+(IntelliRoute - AI Smart Traffic Navigation) Tj
+/F2 12 Tf
+1 0 0 1 54 712 Tm
+(Competition Theme: Artificial Intelligence \(AI\) for Better Life) Tj
+/F1 8 Tf
+1 0 0 1 54 692 Tm
+() Tj
+/F2 14 Tf
+1 0 0 1 54 676 Tm
+(Live Deployments & Source Code) Tj
+/F1 10 Tf
+1 0 0 1 54 654 Tm
+(1. Vercel \(Primary\):            https://intelliroute-bf2t.vercel.app) Tj
+/F1 10 Tf
+1 0 0 1 54 636 Tm
+(   Vercel \(Git Main\):           https://intelliroute-bf2t-git-main-anishneela77-create.vercel.app) Tj
+/F1 10 Tf
+1 0 0 1 54 618 Tm
+(   Vercel \(Deployment\):         https://intelliroute-bf2t-pbdlqtuwh-anishneela77-create.vercel.app) Tj
+/F1 10 Tf
+1 0 0 1 54 600 Tm
+(2. Render \(Full-Stack\):         https://intelliroute-8qtk.onrender.com) Tj
+/F1 10 Tf
+1 0 0 1 54 582 Tm
+(3. Railway \(Full-Stack\):        https://web-production-2251cbda.up.railway.app) Tj
+/F1 10 Tf
+1 0 0 1 54 564 Tm
+(4. PythonAnywhere \(Full-Stack\): https://anish77.pythonanywhere.com) Tj
+/F1 10 Tf
+1 0 0 1 54 546 Tm
+(5. GitHub Repository:           https://github.com/anishneela77-create/intelliroute) Tj
+/F1 8 Tf
+1 0 0 1 54 528 Tm
+() Tj
+/F2 14 Tf
+1 0 0 1 54 512 Tm
+(Core Features) Tj
+/F1 11 Tf
+1 0 0 1 54 490 Tm
+(- All-India Local Place Search & Highway Routing \(OpenStreetMap + OSRM\)) Tj
+/F1 11 Tf
+1 0 0 1 54 471 Tm
+(- Automatic Fastest Route Selection & Realistic Car-Speed HUD) Tj
+/F1 11 Tf
+1 0 0 1 54 452 Tm
+(- Search Along Route: Food & Dhabas, Washrooms, Fuel & EV, Hotels & Stay) Tj
+/F1 11 Tf
+1 0 0 1 54 433 Tm
+(- Automatic Mobile GPS Crowd Detection \(18 clustered signals < 8 km/h\)) Tj
+/F1 11 Tf
+1 0 0 1 54 414 Tm
+(- Corridor-Filtered WhatsApp Alerts + Cross-Browser Website Notifications) Tj
+/F1 11 Tf
+1 0 0 1 54 395 Tm
+(- Real-Time Alternate Route Detour \(Choose Alternate Route button\)) Tj
+/F1 8 Tf
+1 0 0 1 54 376 Tm
+() Tj
+/F2 14 Tf
+1 0 0 1 54 360 Tm
+(Quick Demo Flow) Tj
+/F1 11 Tf
+1 0 0 1 54 338 Tm
+(1. Enter a WhatsApp number in '+91 Driver Phone' and click Save \(saved to device\).) Tj
+/F1 11 Tf
+1 0 0 1 54 319 Tm
+(2. Search any origin/destination across India \(e.g. Kamareddy -> Hyderabad\).) Tj
+/F1 11 Tf
+1 0 0 1 54 300 Tm
+(3. Click 'GPS Crowd' on the left dock to simulate 18 slow mobile GPS signals.) Tj
+/F1 11 Tf
+1 0 0 1 54 281 Tm
+(4. Show the real WhatsApp alert + on-screen popup, then click Choose Alternate Route.) Tj
+ET
+endstream endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000251 00000 n 
+0000000321 00000 n 
+0000000396 00000 n 
+trailer << /Size 7 /Root 1 0 R >>
+startxref
+2780
+%%EOF
