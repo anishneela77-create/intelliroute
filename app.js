@@ -87,11 +87,27 @@ function initMap() {
         boxZoom: true
     });
 
-    // Clean OpenStreetMap tiles
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    // Clean OpenStreetMap, Satellite (Esri), and Dark (CartoDB) map layers
+    const streetLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; OpenStreetMap contributors | IntelliRoute AI',
         maxZoom: 19
     }).addTo(map);
+
+    const satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        attribution: '&copy; Esri World Imagery | IntelliRoute AI',
+        maxZoom: 19
+    });
+
+    const darkLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; CartoDB | OpenStreetMap | IntelliRoute AI',
+        maxZoom: 19
+    });
+
+    L.control.layers({
+        '🗺️ Street': streetLayer,
+        '🛰️ Satellite': satelliteLayer,
+        '🌙 Dark': darkLayer
+    }, null, { position: 'bottomleft' }).addTo(map);
 
     L.control.zoom({ position: 'bottomright' }).addTo(map);
 
