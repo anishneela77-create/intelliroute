@@ -629,12 +629,13 @@ function showWhatsAppSurgePopup(data) {
     if (altEl) altEl.textContent = data.alternate_route;
     if (timeEl) timeEl.textContent = data.time_saved || '28 mins';
 
-    const altBtn = document.getElementById('chooseAlternateBtn');
-    if (altBtn) {
-        altBtn.textContent = `Choose Alternate Route (${data.alternate_route})`;
-    }
-
     banner.style.display = 'block';
+
+    // Automatically switch to the real-time alternate route (no button click needed)
+    if (!data._alreadyDiverted) {
+        data._alreadyDiverted = true;
+        applyDetour(true);
+    }
 
     const registeredPhone = getRegisteredPhone();
 
@@ -647,9 +648,9 @@ function closeWhatsAppPopup() {
     if (banner) banner.style.display = 'none';
 }
 
-function applyDetour() {
-    closeWhatsAppPopup();
-    showToast('🔄 Calculating real-time alternate route...');
+function applyDetour(keepBannerOpen = false) {
+    if (!keepBannerOpen) closeWhatsAppPopup();
+    showToast('🔄 Traffic detected — automatically switching to alternate route...');
     const startPos = vehicleMarker ? vehicleMarker.getLatLng() : originCoords;
     const endPos = destCoords || PRESET_LOCATIONS[3];
 
