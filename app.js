@@ -98,15 +98,15 @@ function initMap() {
         maxZoom: 19
     });
 
-    const darkLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-        attribution: '&copy; CartoDB | OpenStreetMap | IntelliRoute AI',
-        maxZoom: 19
+    const terrainLayer = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenTopoMap | OpenStreetMap | IntelliRoute AI',
+        maxZoom: 17
     });
 
     L.control.layers({
         '🗺️ Street': streetLayer,
         '🛰️ Satellite': satelliteLayer,
-        '🌙 Dark': darkLayer
+        '⛰️ Terrain': terrainLayer
     }, null, { position: 'bottomleft' }).addTo(map);
 
     L.control.zoom({ position: 'bottomright' }).addTo(map);
