@@ -118,6 +118,51 @@ function initMap() {
             showToast('👆 Camera follow paused — Click 🗺️ on HUD to re-center car');
         }
     });
+
+    // Click anywhere on map -> show popup with place name (or coordinates) + "Navigate Here"
+    map.on('click', (e) => {
+        const lat = e.latlng.lat;
+        const lng = e.latlng.lng;
+        const coordText = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+        let resolvedName = coordText;
+
+        const popup = L.popup()
+            .setLatLng(e.latlng)
+            .setContent(`
+                <div style="min-width:190px; font-family:'Inter',sans-serif;">
+                    <div id="mapClickTitle" style="font-weight:700; font-size:13px; color:#0f172a; margin-bottom:2px;">📍 ${coordText}</div>
+                    <div style="font-size:11px; color:#64748b; margin-bottom:8px;">${coordText}</div>
+                    <button id="mapClickNavBtn" style="width:100%; background:#10B981; color:white; border:none; border-radius:7px; padding:7px 10px; font-size:12px; font-weight:700; cursor:pointer;">
+                        🧭 Navigate Here
+                    </button>
+                </div>
+            `)
+            .openOn(map);
+
+        setTimeout(() => {
+            const navBtn = document.getElementById('mapClickNavBtn');
+            if (navBtn) {
+                navBtn.onclick = () => {
+                    destCoords = { name: resolvedName, lat: lat, lng: lng, city: resolvedName.split(',')[0] };
+                    const dInput = document.getElementById('destInput');
+                    if (dInput) dInput.value = resolvedName;
+                    map.closePopup(popup);
+                    fetchRoutes();
+                };
+            }
+        }, 30);
+
+        fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`)
+            .then(r => r.json())
+            .then(data => {
+                if (data && data.display_name) {
+                    resolvedName = data.display_name.split(',').slice(0, 3).join(',').trim();
+                    const titleEl = document.getElementById('mapClickTitle');
+                    if (titleEl) titleEl.textContent = `📍 ${resolvedName}`;
+                }
+            })
+            .catch(() => {});
+    });
 }
 
 // ============ AUTOCOMPLETE SETUP (LOCAL + ALL-INDIA NOMINATIM GEOCODING) ============
