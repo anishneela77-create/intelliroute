@@ -71,7 +71,7 @@ def fetch_live_osrm_route(o_lng, o_lat, d_lng, d_lat, waypoint=None):
             url = f"https://router.project-osrm.org/route/v1/driving/{o_lng},{o_lat};{d_lng},{d_lat}?overview=full&geometries=geojson"
         
         req = urllib.request.Request(url, headers={'User-Agent': 'IntelliRoute/1.0'})
-        with urllib.request.urlopen(req, timeout=5) as res:
+        with urllib.request.urlopen(req, timeout=12) as res:
             data = json.loads(res.read().decode('utf-8'))
             if data.get('code') == 'Ok' and data.get('routes'):
                 coords = [[round(lat, 5), round(lng, 5)] for lng, lat in data['routes'][0]['geometry']['coordinates']]
@@ -88,8 +88,11 @@ def compute_routes(origin, destination):
     # For general all-India routes, calculate direct road path
     cong_coords, cong_dist, cong_sec = fetch_live_osrm_route(o_lng, o_lat, d_lng, d_lat)
 
-    # Check if this is the Kamareddy-Hyderabad corridor
-    is_local_corridor = (abs(o_lat - 18.32) < 0.2 and abs(d_lat - 17.40) < 0.4)
+    # Check if this is the Kamareddy Bus Station -> Hyderabad Central corridor
+    is_local_corridor = (
+        haversine_distance(o_lat, o_lng, 18.3225, 78.3412) < 2.0 and
+        haversine_distance(d_lat, d_lng, 17.4018, 78.4682) < 2.0
+    )
     if is_local_corridor:
         rec_coords, rec_dist, rec_sec = fetch_live_osrm_route(o_lng, o_lat, d_lng, d_lat, waypoint=(17.5833, 78.5667))
     else:
@@ -110,7 +113,7 @@ def compute_routes(origin, destination):
         # Fallback straight interpolation if network unavailable
         pts = 40
         rec_coords = [[round(o_lat + (d_lat - o_lat)*i/pts, 5), round(o_lng + (d_lng - o_lng)*i/pts, 5)] for i in range(pts + 1)]
-        rec_dist = calc_dist(o_lat, o_lng, d_lat, d_lng) * 1.25
+        rec_dist = haversine_distance(o_lat, o_lng, d_lat, d_lng) * 1.25
         rec_sec = (rec_dist / 60.0) * 3600
         cong_coords = rec_coords
         cong_dist = rec_dist
@@ -155,6 +158,7 @@ class IntelliRouteHandler(SimpleHTTPRequestHandler):
         self.send_header('Access-Control-Allow-Origin', '*')
         self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
         self.send_header('Access-Control-Allow-Headers', 'Content-Type')
+        self.send_header('Cache-Control', 'no-cache, no-store, must-revalidate')
         super().end_headers()
 
     def do_OPTIONS(self):
