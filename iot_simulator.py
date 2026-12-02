@@ -5,7 +5,7 @@ Runs a local demonstration of 3 roadside ESP32-CAM nodes:
 - Detects High/Severe congestion and sudden accident impacts
 - Posts live telemetry to the IntelliRoute backend (/api/edge/telemetry)
 - Triggers automated WhatsApp and SMS alternate-route alerts!
-"""
+""" 
 
 import time
 import json
