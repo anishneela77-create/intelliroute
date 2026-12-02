@@ -119,8 +119,9 @@ function initMap() {
         }
     });
 
-    // Click anywhere on map -> show popup with place name (or coordinates) + "Navigate Here"
+    // Click anywhere on map (when zoomed in) -> show popup with place name (or coordinates) + "Navigate Here"
     map.on('click', (e) => {
+        if (map.getZoom() < 16) return;
         const lat = e.latlng.lat;
         const lng = e.latlng.lng;
         const coordText = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
