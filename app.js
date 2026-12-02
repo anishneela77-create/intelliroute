@@ -31,28 +31,8 @@ const PRESET_LOCATIONS = [
     { name: "Visakhapatnam Beach Road, Andhra Pradesh", lat: 17.6868, lng: 83.2185, city: "Visakhapatnam" }
 ];
 
-// ============ HIGHWAY AMENITIES (SEARCH ALONG THE ROUTE) ============
-const HIGHWAY_AMENITIES = [
-    // Food & Highway Dhabas
-    { type: 'food', name: 'Grand Highway Dhaba & Family Restaurant', lat: 18.1500, lng: 78.4100, desc: 'Pure Veg & Non-Veg Dhaba, 24/7 Chai & Snacks', icon: '🍲' },
-    { type: 'food', name: 'NH44 Food Express Court', lat: 17.8200, lng: 78.4700, desc: 'South & North Indian meals, AC dining hall', icon: '🍔' },
-    { type: 'food', name: 'Medchal Biryani Point & Grill', lat: 17.6300, lng: 78.4850, desc: 'Authentic Hyderabadi Dum Biryani, Fast Food', icon: '🍗' },
-    
-    // Clean Washrooms
-    { type: 'washroom', name: 'Highway Rest Stop & Clean Restrooms', lat: 18.2200, lng: 78.3800, desc: '24/7 Sanitized Public Washrooms & Baby Care', icon: '🚻' },
-    { type: 'washroom', name: 'Toll Plaza Executive Washroom Complex', lat: 17.7500, lng: 78.4900, desc: 'NHAI Verified Clean Restrooms & RO Drinking Water', icon: '🚻' },
-    { type: 'washroom', name: 'ORR Expressway Waypoint Washrooms', lat: 17.5800, lng: 78.5300, desc: 'Clean Hygiene Rating 4.9 ★, Free Access', icon: '🚻' },
-
-    // Fuel & EV Charging
-    { type: 'fuel', name: 'Indian Oil Swagat Highway Hub (Diesel + EV)', lat: 18.1800, lng: 78.3950, desc: 'High-speed EV Fast Charger (60 kW) + Clean Fuel', icon: '⛽' },
-    { type: 'fuel', name: 'HPCL 24/7 Auto Fuel Station', lat: 17.8900, lng: 78.4600, desc: 'Petrol, Speed Diesel, Air & Nitrogen check', icon: '⛽' },
-    { type: 'fuel', name: 'Tata Power EV Ultra-Fast Charging Station', lat: 17.6500, lng: 78.4800, desc: 'Dual CCS2 Fast Charging guns, Cafe attached', icon: '⚡' },
-
-    // Hotels & Stay
-    { type: 'stay', name: 'Highway Comfort Inn & Lodge', lat: 18.2800, lng: 78.3550, desc: 'AC Deluxe Rooms, Secure Parking, 24hr Check-in', icon: '🏨' },
-    { type: 'stay', name: 'Royal Residency Highway Suites', lat: 17.7100, lng: 78.4850, desc: 'Family Suites, Garden Restaurant & Breakfast', icon: '🛏️' },
-    { type: 'stay', name: 'Medchal Transit Hotel & Suites', lat: 17.6200, lng: 78.4900, desc: 'Budget AC Rooms, 24hr Room Service & WiFi', icon: '🏨' }
-];
+// ============ LIVE OPENSTREETMAP AMENITIES (REAL MAP POIS ALONG ROUTE) ============
+let amenityRequestId = 0;
 
 // ============ GLOBALS ============
 let map;
@@ -602,7 +582,112 @@ function updateLiveTurnInstruction(coords, idx) {
     roadEl.textContent = 'NH44 Corridor · Highway smooth flow';
 }
 
-// ============ SEARCH ALONG ROUTE (HIGHWAY AMENITIES) ============
+// ============ SEARCH ALONG ROUTE (GENUINE LIVE OPENSTREETMAP POIS) ============
+function renderAmenityMarkers(items, type) {
+    items.forEach(item => {
+        const icon = L.divIcon({
+            html: `<div style="font-size:19px; background:white; border-radius:50%; box-shadow:0 3px 8px rgba(0,0,0,0.3); width:32px; height:32px; display:flex; align-items:center; justify-content:center; border:2px solid #10B981;">${item.icon}</div>`,
+            className: '',
+            iconSize: [32, 32],
+            iconAnchor: [16, 16]
+        });
+
+        const container = document.createElement('div');
+        container.style.cssText = "min-width:205px; font-family:'Inter',sans-serif;";
+
+        const titleDiv = document.createElement('div');
+        titleDiv.style.cssText = 'font-weight:700; font-size:13px; color:#0f172a; margin-bottom:4px;';
+        titleDiv.textContent = `${item.icon} ${item.name}`;
+
+        const descDiv = document.createElement('div');
+        descDiv.style.cssText = 'font-size:11.5px; color:#475569; margin-bottom:6px;';
+        descDiv.textContent = item.desc;
+
+        const badge = document.createElement('div');
+        badge.style.cssText = 'display:inline-block; background:#ecfdf5; color:#065f46; font-size:10.5px; font-weight:700; padding:2px 7px; border-radius:4px; margin-bottom:8px;';
+        badge.textContent = item.dist_km !== undefined ? `${item.dist_km} km off route · OpenStreetMap` : 'Verified OpenStreetMap Stop';
+
+        const navBtn = document.createElement('button');
+        navBtn.type = 'button';
+        navBtn.style.cssText = 'display:block; width:100%; background:#10B981; color:white; border:none; border-radius:7px; padding:6px 10px; font-size:12px; font-weight:700; cursor:pointer;';
+        navBtn.textContent = '🧭 Navigate Here';
+        navBtn.addEventListener('click', (ev) => {
+            L.DomEvent.stopPropagation(ev);
+            ev.preventDefault();
+            destCoords = { name: item.name, lat: item.lat, lng: item.lng, city: item.name.split(',')[0] };
+            const dInput = document.getElementById('destInput');
+            if (dInput) dInput.value = item.name;
+            map.closePopup();
+            fetchRoutes();
+        });
+
+        container.appendChild(titleDiv);
+        container.appendChild(descDiv);
+        container.appendChild(badge);
+        container.appendChild(navBtn);
+
+        const marker = L.marker([item.lat, item.lng], { icon: icon }).addTo(map).bindPopup(container);
+        amenityMarkers.push(marker);
+    });
+
+    const labelMap = { food: 'Food & Dhabas', washroom: 'Washrooms', fuel: 'Fuel & EV', stay: 'Hotels & Stay' };
+    if (items.length > 0) {
+        showToast(`📍 Found ${items.length} real ${labelMap[type] || type} stops on OpenStreetMap along your route!`);
+    } else {
+        showToast(`ℹ️ No mapped ${labelMap[type] || type} POIs found within 3 km of this route on OpenStreetMap.`);
+    }
+}
+
+function fetchDirectNominatimAmenities(type, routeCoords) {
+    const tagMap = {
+        food: { q: '[amenity=restaurant]', icon: '🍔', label: 'Restaurant / Dhaba' },
+        washroom: { q: '[amenity=toilets]', icon: '🚻', label: 'Public Washroom' },
+        fuel: { q: '[amenity=fuel]', icon: '⛽', label: 'Petrol / Fuel Station' },
+        stay: { q: '[tourism=hotel]', icon: '🏨', label: 'Hotel / Lodge' }
+    };
+    const cfg = tagMap[type] || tagMap.food;
+    const step = Math.max(1, Math.floor(routeCoords.length / 60));
+    const sampled = routeCoords.filter((_, idx) => idx % step === 0);
+    const chunks = [sampled.slice(0, Math.ceil(sampled.length / 2) + 1), sampled.slice(Math.floor(sampled.length / 2))];
+
+    return Promise.all(chunks.map(ch => {
+        const lats = ch.map(p => p[0]);
+        const lngs = ch.map(p => p[1]);
+        const pad = 0.03;
+        const vb = `${Math.min(...lngs) - pad},${Math.max(...lats) + pad},${Math.max(...lngs) + pad},${Math.min(...lats) - pad}`;
+        return fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(cfg.q)}&viewbox=${vb}&bounded=1&limit=20&addressdetails=1`)
+            .then(r => r.json())
+            .then(d => Array.isArray(d) ? d : [])
+            .catch(() => []);
+    })).then(lists => {
+        const seen = new Set();
+        const out = [];
+        lists.flat().forEach(item => {
+            const lat = parseFloat(item.lat);
+            const lng = parseFloat(item.lon);
+            const key = `${lat.toFixed(4)},${lng.toFixed(4)}`;
+            if (seen.has(key)) return;
+            const minDist = Math.min(...sampled.map(p => calcDist(lat, lng, p[0], p[1])));
+            if (minDist > 3.0) return;
+            seen.add(key);
+            const rawName = (item.name || '').trim();
+            const addr = item.address || {};
+            const area = addr.road || addr.suburb || addr.village || addr.town || addr.city || '';
+            const title = rawName || (area ? `${cfg.label} · ${area}` : cfg.label);
+            out.push({
+                type: type,
+                name: title,
+                desc: (item.display_name || area || 'OpenStreetMap POI').split(',').slice(0, 3).join(', '),
+                lat: lat,
+                lng: lng,
+                icon: cfg.icon,
+                dist_km: Math.round(minDist * 100) / 100
+            });
+        });
+        return out.slice(0, 25);
+    });
+}
+
 function filterAlongRoute(type) {
     clearAmenities();
     if (window.event && window.event.currentTarget) {
@@ -610,30 +695,43 @@ function filterAlongRoute(type) {
         window.event.currentTarget.classList.add('active');
     }
 
-    const filtered = HIGHWAY_AMENITIES.filter(a => a.type === type);
-    filtered.forEach(item => {
-        const icon = L.divIcon({
-            html: `<div style="font-size:20px; background:white; border-radius:50%; box-shadow:0 3px 8px rgba(0,0,0,0.3); width:32px; height:32px; display:flex; align-items:center; justify-content:center; border:2px solid #10B981;">${item.icon}</div>`,
-            className: '',
-            iconSize: [32, 32],
-            iconAnchor: [16, 16]
+    const reqId = ++amenityRequestId;
+    const activeRoute = currentRoutes[selectedRouteIndex] || currentRoutes[0];
+    const coords = (activeRoute && activeRoute.coordinates && activeRoute.coordinates.length >= 2)
+        ? activeRoute.coordinates
+        : [[originCoords.lat, originCoords.lng], [destCoords.lat, destCoords.lng]];
+
+    showToast(`🔍 Loading real OpenStreetMap ${type} stops along your route...`);
+
+    fetch('/api/amenities', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: type, coordinates: coords })
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (reqId !== amenityRequestId) return;
+        if (data && data.success && Array.isArray(data.amenities)) {
+            if (data.amenities.length > 0) {
+                renderAmenityMarkers(data.amenities, type);
+            } else {
+                fetchDirectNominatimAmenities(type, coords).then(fallbackItems => {
+                    if (reqId === amenityRequestId) renderAmenityMarkers(fallbackItems, type);
+                });
+            }
+        } else {
+            throw new Error('Amenity backend unavailable');
+        }
+    })
+    .catch(() => {
+        fetchDirectNominatimAmenities(type, coords).then(fallbackItems => {
+            if (reqId === amenityRequestId) renderAmenityMarkers(fallbackItems, type);
         });
-
-        const marker = L.marker([item.lat, item.lng], { icon: icon }).addTo(map)
-            .bindPopup(`
-                <div style="min-width:200px; font-family:'Inter',sans-serif;">
-                    <div style="font-weight:700; font-size:13px; color:#0f172a; margin-bottom:4px;">${item.icon} ${item.name}</div>
-                    <div style="font-size:11.5px; color:#475569; margin-bottom:6px;">${item.desc}</div>
-                    <span style="display:inline-block; background:#ecfdf5; color:#065f46; font-size:10.5px; font-weight:700; padding:2px 7px; border-radius:4px;">Directly on Active Highway</span>
-                </div>
-            `);
-        amenityMarkers.push(marker);
     });
-
-    showToast(`📍 Found ${filtered.length} ${type.toUpperCase()} stops along your route!`);
 }
 
 function clearAmenities() {
+    amenityRequestId++;
     amenityMarkers.forEach(m => map.removeLayer(m));
     amenityMarkers = [];
     document.querySelectorAll('.amenity-btn').forEach(btn => btn.classList.remove('active'));
