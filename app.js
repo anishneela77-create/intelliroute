@@ -119,47 +119,66 @@ function initMap() {
         }
     });
 
-    // Click anywhere on map (when zoomed in) -> show popup with place name (or coordinates) + "Navigate Here"
+    let activeLayerMaxZoom = 19;
+    map.on('baselayerchange', (e) => {
+        activeLayerMaxZoom = (e.layer && e.layer.options && e.layer.options.maxZoom) ? e.layer.options.maxZoom : 19;
+    });
+
+    // Click anywhere on map (only when zoomed in to max) -> show popup with place name (or coordinates) + "Navigate Here"
     map.on('click', (e) => {
-        if (map.getZoom() < 16) return;
+        if (map.getZoom() < activeLayerMaxZoom - 0.5) return;
+        if (navActive && streetView) {
+            streetView = false;
+        }
         const lat = e.latlng.lat;
         const lng = e.latlng.lng;
         const coordText = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
         let resolvedName = coordText;
 
+        const container = document.createElement('div');
+        container.style.cssText = "min-width:195px; font-family:'Inter',sans-serif;";
+
+        const titleEl = document.createElement('div');
+        titleEl.style.cssText = 'font-weight:700; font-size:13px; color:#0f172a; margin-bottom:2px;';
+        titleEl.textContent = `📍 ${coordText}`;
+
+        const subEl = document.createElement('div');
+        subEl.style.cssText = 'font-size:11px; color:#64748b; margin-bottom:8px;';
+        subEl.textContent = coordText;
+
+        const navBtn = document.createElement('button');
+        navBtn.type = 'button';
+        navBtn.style.cssText = 'width:100%; background:#10B981; color:white; border:none; border-radius:7px; padding:7px 10px; font-size:12px; font-weight:700; cursor:pointer;';
+        navBtn.textContent = '🧭 Navigate Here';
+
+        container.appendChild(titleEl);
+        container.appendChild(subEl);
+        container.appendChild(navBtn);
+
         const popup = L.popup()
             .setLatLng(e.latlng)
-            .setContent(`
-                <div style="min-width:190px; font-family:'Inter',sans-serif;">
-                    <div id="mapClickTitle" style="font-weight:700; font-size:13px; color:#0f172a; margin-bottom:2px;">📍 ${coordText}</div>
-                    <div style="font-size:11px; color:#64748b; margin-bottom:8px;">${coordText}</div>
-                    <button id="mapClickNavBtn" style="width:100%; background:#10B981; color:white; border:none; border-radius:7px; padding:7px 10px; font-size:12px; font-weight:700; cursor:pointer;">
-                        🧭 Navigate Here
-                    </button>
-                </div>
-            `)
+            .setContent(container)
             .openOn(map);
 
-        setTimeout(() => {
-            const navBtn = document.getElementById('mapClickNavBtn');
-            if (navBtn) {
-                navBtn.onclick = () => {
-                    destCoords = { name: resolvedName, lat: lat, lng: lng, city: resolvedName.split(',')[0] };
-                    const dInput = document.getElementById('destInput');
-                    if (dInput) dInput.value = resolvedName;
-                    map.closePopup(popup);
-                    fetchRoutes();
-                };
-            }
-        }, 30);
+        navBtn.addEventListener('click', (ev) => {
+            L.DomEvent.stopPropagation(ev);
+            ev.preventDefault();
+            destCoords = { name: resolvedName, lat: lat, lng: lng, city: resolvedName.split(',')[0] };
+            const dInput = document.getElementById('destInput');
+            if (dInput) dInput.value = resolvedName;
+            map.closePopup(popup);
+            fetchRoutes();
+        });
 
-        fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`)
+        fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`)
             .then(r => r.json())
             .then(data => {
-                if (data && data.display_name) {
-                    resolvedName = data.display_name.split(',').slice(0, 3).join(',').trim();
-                    const titleEl = document.getElementById('mapClickTitle');
-                    if (titleEl) titleEl.textContent = `📍 ${resolvedName}`;
+                const addr = (data && data.address) ? data.address : {};
+                const specificName = (data && data.name) || addr.amenity || addr.shop || addr.building || addr.tourism || addr.leisure || addr.office || addr.road || addr.neighbourhood || addr.suburb || addr.village || addr.hamlet;
+                if (specificName) {
+                    const area = addr.suburb || addr.village || addr.town || addr.city || addr.state_district || '';
+                    resolvedName = area && area !== specificName ? `${specificName}, ${area}` : specificName;
+                    titleEl.textContent = `📍 ${resolvedName}`;
                 }
             })
             .catch(() => {});
@@ -260,18 +279,20 @@ function fetchRoutes() {
     if (oInput && !oInput.value) oInput.value = originCoords.name;
     if (dInput && !dInput.value) dInput.value = destCoords.name;
 
-    // Check if user selected something outside the default Kamareddy -> Hyderabad corridor
-    const isKamareddyToHyd = (
-        (originCoords.name.includes('Kamareddy') && destCoords.name.includes('Hyderabad')) ||
-        (originCoords.name.includes('Hyderabad') && destCoords.name.includes('Kamareddy'))
-    );
+    // Check if origin & destination match exact default Kamareddy Bus Station <-> Hyderabad Central corridor
+    const isNear = (c, lat, lng) => Math.abs(c.lat - lat) < 0.005 && Math.abs(c.lng - lng) < 0.005;
+    const isDefaultForward = isNear(originCoords, 18.3225, 78.3412) && isNear(destCoords, 17.4018, 78.4682);
+    const isDefaultReverse = isNear(originCoords, 17.4018, 78.4682) && isNear(destCoords, 18.3225, 78.3412);
+    const isKamareddyToHyd = isDefaultForward || isDefaultReverse;
 
     clearRoutes();
 
-    // 1. Fast cache for Kamareddy <-> Hyderabad corridor
+    // 1. Full-resolution cached corridor for exact Kamareddy <-> Hyderabad preset (2,148 / 1,809 OSRM points)
     if (isKamareddyToHyd && typeof EMBEDDED_TARMAC_BYPASS !== 'undefined' && typeof EMBEDDED_TARMAC_CENTRAL !== 'undefined') {
-        const d1 = calcPathDist(EMBEDDED_TARMAC_BYPASS);
-        const d2 = calcPathDist(EMBEDDED_TARMAC_CENTRAL);
+        const bypassCoords = isDefaultReverse ? EMBEDDED_TARMAC_BYPASS.slice().reverse() : EMBEDDED_TARMAC_BYPASS;
+        const centralCoords = isDefaultReverse ? EMBEDDED_TARMAC_CENTRAL.slice().reverse() : EMBEDDED_TARMAC_CENTRAL;
+        const d1 = calcPathDist(bypassCoords);
+        const d2 = calcPathDist(centralCoords);
 
         currentRoutes = [
             {
@@ -279,7 +300,7 @@ function fetchRoutes() {
                 distance_km: Math.round(d1 * 10) / 10,
                 duration_min: Math.round(d1 / 68 * 60),
                 duration_text: formatTime(Math.round(d1 / 68 * 60)),
-                coordinates: EMBEDDED_TARMAC_BYPASS,
+                coordinates: bypassCoords,
                 recommended: true,
                 congestion_level: 'low',
                 label: 'Recommended Alternate Route (Fastest ORR Bypass)',
@@ -290,7 +311,7 @@ function fetchRoutes() {
                 distance_km: Math.round(d2 * 10) / 10,
                 duration_min: Math.round(d2 / 42 * 60) + 30,
                 duration_text: formatTime(Math.round(d2 / 42 * 60) + 30),
-                coordinates: EMBEDDED_TARMAC_CENTRAL,
+                coordinates: centralCoords,
                 recommended: false,
                 congestion_level: 'high',
                 label: 'Central NH44 Corridor (Necklace Rd / Tank Bund)',
@@ -302,7 +323,7 @@ function fetchRoutes() {
         return;
     }
 
-    // 2. All-India Live Dynamic Routing via OSRM Backend
+    // 2. All-India Live Dynamic Routing via OSRM Backend (100% full road geometry)
     showToast('🛣️ Calculating real road route across India...');
     fetch('/api/route', {
         method: 'POST',
@@ -318,11 +339,33 @@ function fetchRoutes() {
             currentRoutes = data.routes;
             displayRoutes(currentRoutes);
         } else {
-            showToast('⚠️ Could not calculate road route for this pair.');
+            throw new Error('No backend routes');
         }
     })
-    .catch(err => {
-        console.warn('API error:', err);
+    .catch(() => {
+        // Direct browser fallback to OSRM with overview=full if backend route API is unavailable
+        const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${originCoords.lng},${originCoords.lat};${destCoords.lng},${destCoords.lat}?alternatives=true&overview=full&geometries=geojson`;
+        fetch(osrmUrl)
+            .then(r => r.json())
+            .then(osrm => {
+                if (osrm.code === 'Ok' && osrm.routes && osrm.routes.length > 0) {
+                    currentRoutes = osrm.routes.slice(0, 2).map((rt, idx) => ({
+                        index: idx,
+                        distance_km: Math.round((rt.distance / 1000) * 10) / 10,
+                        duration_min: Math.max(1, Math.round(rt.duration / 60)),
+                        duration_text: formatTime(Math.max(1, Math.round(rt.duration / 60))),
+                        coordinates: rt.geometry.coordinates.map(([lng, lat]) => [Math.round(lat * 100000) / 100000, Math.round(lng * 100000) / 100000]),
+                        recommended: idx === 0,
+                        congestion_level: idx === 0 ? 'low' : 'high',
+                        label: idx === 0 ? 'Recommended Route (Full OSRM Road Geometry)' : 'Alternate Corridor',
+                        traffic_delay_min: idx === 0 ? 0 : 20
+                    }));
+                    displayRoutes(currentRoutes);
+                } else {
+                    showToast('⚠️ Could not calculate road route for this pair.');
+                }
+            })
+            .catch(() => showToast('⚠️ Could not calculate road route for this pair.'));
     });
 }
 
@@ -343,7 +386,8 @@ function displayRoutes(routes) {
             opacity: opacity,
             dashArray: dashArray,
             lineCap: 'round',
-            lineJoin: 'round'
+            lineJoin: 'round',
+            interactive: false
         }).addTo(map);
 
         routeLayers.push(polyline);
@@ -426,7 +470,8 @@ function startNavigation() {
     traversedLayer = L.polyline([], {
         color: '#9CA3AF',
         weight: 6,
-        opacity: 0.7
+        opacity: 0.7,
+        interactive: false
     }).addTo(map);
 
     // Show HUD
