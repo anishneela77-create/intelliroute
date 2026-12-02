@@ -29,6 +29,7 @@ notifier = NotificationGateway()
 
 REGISTERED_ALERT_CONTACTS = ["+919876543210"]
 LATEST_CORRIDOR_ALERTS = {}
+AMENITIES_CACHE = {}
 
 # Load verified genuine tarmac coordinates (avoiding Hussain Sagar & synthetic curves)
 TARMAC_FILE = os.path.join(BASE_DIR, "tarmac_cache.json")
@@ -149,6 +150,96 @@ def compute_routes(origin, destination):
         }
     ]
     return routes
+
+def fetch_route_amenities(ptype, coords, max_dist_km=3.0):
+    """Fetch genuine OpenStreetMap POIs along the active route corridor."""
+    if not coords or len(coords) < 2:
+        return []
+
+    cache_key = f"{ptype}:{round(coords[0][0],3)},{round(coords[0][1],3)}->{round(coords[-1][0],3)},{round(coords[-1][1],3)}:{len(coords)}"
+    if cache_key in AMENITIES_CACHE:
+        return AMENITIES_CACHE[cache_key]
+
+    step = max(1, len(coords) // 100)
+    sampled = coords[::step]
+    if sampled[-1] != coords[-1]:
+        sampled.append(coords[-1])
+
+    tag_cfg = {
+        'food':     (['[amenity=restaurant]', '[amenity=fast_food]'], '🍔', 'Restaurant / Dhaba'),
+        'washroom': (['[amenity=toilets]'], '🚻', 'Public Washroom'),
+        'fuel':     (['[amenity=fuel]', '[amenity=charging_station]'], '⛽', 'Petrol / Fuel Station'),
+        'stay':     (['[tourism=hotel]', '[tourism=guest_house]'], '🏨', 'Hotel / Lodge'),
+    }
+    tags, default_icon, default_label = tag_cfg.get(ptype, tag_cfg['food'])
+
+    n = len(sampled)
+    chunks = [
+        sampled[:max(1, n // 3) + 1],
+        sampled[max(0, n // 3):max(1, (2 * n) // 3) + 1],
+        sampled[max(0, (2 * n) // 3):],
+    ]
+
+    found = {}
+    for ch_idx, ch in enumerate(chunks):
+        if not ch:
+            continue
+        lats = [p[0] for p in ch]
+        lngs = [p[1] for p in ch]
+        pad = 0.03
+        vb = f"{min(lngs)-pad},{max(lats)+pad},{max(lngs)+pad},{min(lats)-pad}"
+        query_tags = tags if (ptype == 'fuel' and ch_idx != 1) else [tags[0]]
+        if len(tags) > 1 and len(found) < 8 and ch_idx == 2:
+            query_tags = tags
+
+        for tag in query_tags:
+            url = f"https://nominatim.openstreetmap.org/search?format=json&q={urllib.parse.quote(tag)}&viewbox={vb}&bounded=1&limit=25&addressdetails=1"
+            try:
+                req = urllib.request.Request(url, headers={'User-Agent': 'IntelliRoute-POI/1.0'})
+                with urllib.request.urlopen(req, timeout=6) as res:
+                    items = json.loads(res.read().decode('utf-8'))
+                for item in items:
+                    lat, lng = float(item['lat']), float(item['lon'])
+                    best_dist = 1e9
+                    best_idx = 0
+                    for idx, rp in enumerate(sampled):
+                        d = haversine_distance(lat, lng, rp[0], rp[1])
+                        if d < best_dist:
+                            best_dist = d
+                            best_idx = idx
+                    if best_dist > max_dist_km:
+                        continue
+                    dedup_key = f"{round(lat, 4)},{round(lng, 4)}"
+                    if dedup_key in found:
+                        continue
+                    raw_name = (item.get('name') or '').strip()
+                    addr = item.get('address') or {}
+                    area = addr.get('road') or addr.get('suburb') or addr.get('village') or addr.get('town') or addr.get('city') or ''
+                    poi_kind = (item.get('type') or '').lower()
+                    icon = '⚡' if poi_kind == 'charging_station' else default_icon
+                    label = 'EV Charging Station' if poi_kind == 'charging_station' else default_label
+                    title = raw_name if raw_name else (f"{label} · {area}" if area else label)
+                    parts = [p.strip() for p in (item.get('display_name') or '').split(',') if p.strip()]
+                    if parts and parts[0].lower() == title.lower():
+                        parts = parts[1:]
+                    desc = ', '.join(parts[:3]) if parts else area or 'Verified OpenStreetMap location'
+                    found[dedup_key] = {
+                        "type": ptype,
+                        "name": title,
+                        "desc": desc,
+                        "lat": round(lat, 6),
+                        "lng": round(lng, 6),
+                        "icon": icon,
+                        "dist_km": round(best_dist, 2),
+                        "route_idx": best_idx
+                    }
+            except Exception:
+                pass
+
+    results = sorted(found.values(), key=lambda x: x['route_idx'])[:30]
+    if results:
+        AMENITIES_CACHE[cache_key] = results
+    return results
 
 class IntelliRouteHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
@@ -383,6 +474,25 @@ class IntelliRouteHandler(SimpleHTTPRequestHandler):
                 self.send_header('Content-Type', 'application/json')
                 self.end_headers()
                 self.wfile.write(json.dumps({"success": bool(alt_route), "route": alt_route}).encode('utf-8'))
+            except Exception as e:
+                self.send_response(500)
+                self.send_header('Content-Type', 'application/json')
+                self.end_headers()
+                self.wfile.write(json.dumps({"success": False, "error": str(e)}).encode('utf-8'))
+            return
+
+        if path == '/api/amenities':
+            length = int(self.headers.get('Content-Length', 0))
+            body = self.rfile.read(length).decode('utf-8')
+            try:
+                data = json.loads(body)
+                ptype = data.get('type', 'food')
+                coords = data.get('coordinates', [])
+                amenities = fetch_route_amenities(ptype, coords)
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.end_headers()
+                self.wfile.write(json.dumps({"success": True, "amenities": amenities}).encode('utf-8'))
             except Exception as e:
                 self.send_response(500)
                 self.send_header('Content-Type', 'application/json')
