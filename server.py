@@ -14,7 +14,7 @@ import math
 import time
 import urllib.request
 import urllib.parse
-from http.server import HTTPServer, SimpleHTTPRequestHandler
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 
 from traffic_analyzer import EdgeTrafficAnalyzer
 from notification_gateway import NotificationGateway
@@ -532,7 +532,7 @@ if __name__ == '__main__':
     print('  Tarmac Snapping Active: Zero water/lake cuts!')
     print(f'  Server running at http://{HOST}:{PORT}/')
     print('════════════════════════════════════════════════════════════════')
-    httpd = HTTPServer((HOST, PORT), IntelliRouteHandler)
+    httpd = ThreadingHTTPServer((HOST, PORT), IntelliRouteHandler)
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
