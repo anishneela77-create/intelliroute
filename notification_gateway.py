@@ -139,25 +139,37 @@ class NotificationGateway:
             }
 
             if green_id and green_token:
-                try:
-                    clean_digits = "".join(c for c in phone if c.isdigit())
-                    url = f"https://api.green-api.com/waInstance{green_id}/sendMessage/{green_token}"
-                    body_json = json.dumps({
-                        "chatId": f"{clean_digits}@c.us",
-                        "message": custom_text
-                    }).encode("utf-8")
-                    req = urllib.request.Request(url, data=body_json, method="POST")
-                    req.add_header("Content-Type", "application/json")
-                    with urllib.request.urlopen(req, timeout=8) as res:
-                        log["green_status"] = res.status
-                        print(f"  ✅ Sent Green-API WhatsApp alert to {phone} (HTTP {res.status})")
-                except urllib.error.HTTPError as e:
-                    err_body = e.read().decode("utf-8", errors="ignore")
-                    log["green_error"] = err_body
-                    print(f"  ⚠️ Green-API Error for {phone}: {e.code} {err_body}")
-                except Exception as e:
-                    log["green_error"] = str(e)
-                    print(f"  ⚠️ Green-API Error for {phone}: {e}")
+                clean_digits = "".join(c for c in phone if c.isdigit())
+                green_hosts = [
+                    "https://api.greenapi.com",
+                    "https://api.green-api.com",
+                    f"https://{green_id[:4]}.api.greenapi.com",
+                ]
+                for g_host in green_hosts:
+                    try:
+                        url = f"{g_host}/waInstance{green_id}/sendMessage/{green_token}"
+                        body_json = json.dumps({
+                            "chatId": f"{clean_digits}@c.us",
+                            "message": custom_text
+                        }).encode("utf-8")
+                        req = urllib.request.Request(url, data=body_json, method="POST")
+                        req.add_header("Content-Type", "application/json")
+                        req.add_header("User-Agent", "IntelliRoute/1.0")
+                        with urllib.request.urlopen(req, timeout=8) as res:
+                            log["green_status"] = res.status
+                            log["green_host"] = g_host
+                            log.pop("green_error", None)
+                            print(f"  ✅ Sent Green-API WhatsApp alert to {phone} via {g_host} (HTTP {res.status})")
+                            break
+                    except urllib.error.HTTPError as e:
+                        err_body = e.read().decode("utf-8", errors="ignore")
+                        log["green_error"] = f"{e.code} {err_body}"
+                        print(f"  ⚠️ Green-API Error for {phone} ({g_host}): {e.code} {err_body}")
+                        if 400 <= e.code < 500 and e.code != 429:
+                            break
+                    except Exception as e:
+                        log["green_error"] = str(e)
+                        print(f"  ⚠️ Green-API Error for {phone} ({g_host}): {e}")
             elif meta_token and meta_phone_id:
                 try:
                     clean_digits = "".join(c for c in phone if c.isdigit())
