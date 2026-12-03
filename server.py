@@ -63,31 +63,51 @@ def format_duration(seconds):
         return f"{hrs} hr {mins} min"
     return f"{mins} min"
 
+def extract_osrm_steps(osrm_route):
+    """Extract real road names, maneuvers, and step coordinates from an OSRM route."""
+    steps = []
+    for leg in osrm_route.get('legs', []):
+        for s in leg.get('steps', []):
+            m = s.get('maneuver') or {}
+            loc = m.get('location')
+            steps.append({
+                "type": m.get('type', 'turn'),
+                "modifier": m.get('modifier') or '',
+                "exit": m.get('exit'),
+                "name": (s.get('name') or s.get('ref') or '').strip(),
+                "ref": (s.get('ref') or '').strip(),
+                "distance": round(float(s.get('distance', 0)), 1),
+                "duration": round(float(s.get('duration', 0)), 1),
+                "loc": [round(loc[1], 5), round(loc[0], 5)] if loc and len(loc) >= 2 else None,
+            })
+    return steps
+
 def fetch_live_osrm_route(o_lng, o_lat, d_lng, d_lat, waypoint=None):
-    """Fetches real road network coordinates from OSRM to stay on tarmac."""
+    """Fetches real road network coordinates and turn steps from OSRM."""
     try:
         if waypoint:
-            url = f"https://router.project-osrm.org/route/v1/driving/{o_lng},{o_lat};{waypoint[1]},{waypoint[0]};{d_lng},{d_lat}?overview=full&geometries=geojson"
+            url = f"https://router.project-osrm.org/route/v1/driving/{o_lng},{o_lat};{waypoint[1]},{waypoint[0]};{d_lng},{d_lat}?overview=full&geometries=geojson&steps=true"
         else:
-            url = f"https://router.project-osrm.org/route/v1/driving/{o_lng},{o_lat};{d_lng},{d_lat}?overview=full&geometries=geojson"
+            url = f"https://router.project-osrm.org/route/v1/driving/{o_lng},{o_lat};{d_lng},{d_lat}?overview=full&geometries=geojson&steps=true"
         
         req = urllib.request.Request(url, headers={'User-Agent': 'IntelliRoute/1.0'})
         with urllib.request.urlopen(req, timeout=12) as res:
             data = json.loads(res.read().decode('utf-8'))
             if data.get('code') == 'Ok' and data.get('routes'):
-                coords = [[round(lat, 5), round(lng, 5)] for lng, lat in data['routes'][0]['geometry']['coordinates']]
-                # Keep 100% of OSRM road geometry points (no subsampling)
-                return coords, data['routes'][0]['distance'] / 1000.0, data['routes'][0]['duration']
+                rt = data['routes'][0]
+                coords = [[round(lat, 5), round(lng, 5)] for lng, lat in rt['geometry']['coordinates']]
+                steps = extract_osrm_steps(rt)
+                return coords, rt['distance'] / 1000.0, rt['duration'], steps
     except Exception:
         pass
-    return None, 0, 0
+    return None, 0, 0, []
 
 def compute_routes(origin, destination):
     o_lat, o_lng = origin['lat'], origin['lng']
     d_lat, d_lng = destination['lat'], destination['lng']
 
     # For general all-India routes, calculate direct road path
-    cong_coords, cong_dist, cong_sec = fetch_live_osrm_route(o_lng, o_lat, d_lng, d_lat)
+    cong_coords, cong_dist, cong_sec, cong_steps = fetch_live_osrm_route(o_lng, o_lat, d_lng, d_lat)
 
     # Check if this is the Kamareddy Bus Station -> Hyderabad Central corridor
     is_local_corridor = (
@@ -95,18 +115,20 @@ def compute_routes(origin, destination):
         haversine_distance(d_lat, d_lng, 17.4018, 78.4682) < 2.0
     )
     if is_local_corridor:
-        rec_coords, rec_dist, rec_sec = fetch_live_osrm_route(o_lng, o_lat, d_lng, d_lat, waypoint=(17.5833, 78.5667))
+        rec_coords, rec_dist, rec_sec, rec_steps = fetch_live_osrm_route(o_lng, o_lat, d_lng, d_lat, waypoint=(17.5833, 78.5667))
     else:
-        rec_coords, rec_dist, rec_sec = cong_coords, cong_dist, cong_sec
+        rec_coords, rec_dist, rec_sec, rec_steps = cong_coords, cong_dist, cong_sec, cong_steps
 
     # If live query fails and it's local corridor, fall back to cached genuine road tarmac coordinates
     if not rec_coords and is_local_corridor and VERIFIED_TARMAC.get('recommended_bypass'):
         rec_coords = VERIFIED_TARMAC['recommended_bypass']
+        rec_steps = VERIFIED_TARMAC.get('recommended_bypass_steps', [])
         rec_dist = calc_path_dist(rec_coords)
         rec_sec = (rec_dist / 68.0) * 3600
 
     if not cong_coords and is_local_corridor and VERIFIED_TARMAC.get('central_corridor'):
         cong_coords = VERIFIED_TARMAC['central_corridor']
+        cong_steps = VERIFIED_TARMAC.get('central_corridor_steps', [])
         cong_dist = calc_path_dist(cong_coords)
         cong_sec = (cong_dist / 42.0) * 3600
 
@@ -116,9 +138,11 @@ def compute_routes(origin, destination):
         rec_coords = [[round(o_lat + (d_lat - o_lat)*i/pts, 5), round(o_lng + (d_lng - o_lng)*i/pts, 5)] for i in range(pts + 1)]
         rec_dist = haversine_distance(o_lat, o_lng, d_lat, d_lng) * 1.25
         rec_sec = (rec_dist / 60.0) * 3600
+        rec_steps = []
         cong_coords = rec_coords
         cong_dist = rec_dist
         cong_sec = rec_sec * 1.3
+        cong_steps = []
 
     # Ensure delay penalty calculation
     traffic_delay = max(20, int(round((cong_sec - rec_sec) / 60))) if cong_sec > rec_sec else 25
@@ -130,6 +154,7 @@ def compute_routes(origin, destination):
             "duration_min": int(round(rec_sec / 60)),
             "duration_text": format_duration(rec_sec),
             "coordinates": rec_coords,
+            "steps": rec_steps,
             "recommended": True,
             "congestion_level": "low",
             "label": "Recommended Alternate Route (Fastest Bypass)",
@@ -142,6 +167,7 @@ def compute_routes(origin, destination):
             "duration_min": int(round(cong_sec / 60)) + traffic_delay,
             "duration_text": format_duration(cong_sec + (traffic_delay * 60)),
             "coordinates": cong_coords,
+            "steps": cong_steps,
             "recommended": False,
             "congestion_level": "high",
             "label": "Central NH44 Corridor (Heavy Bottlenecks)",
@@ -448,10 +474,10 @@ class IntelliRouteHandler(SimpleHTTPRequestHandler):
                 data = json.loads(body)
                 o = data['origin']
                 d = data['destination']
-                url = f"https://router.project-osrm.org/route/v1/driving/{o['lng']},{o['lat']};{d['lng']},{d['lat']}?overview=full&geometries=geojson&alternatives=true"
+                url = f"https://router.project-osrm.org/route/v1/driving/{o['lng']},{o['lat']};{d['lng']},{d['lat']}?overview=full&geometries=geojson&alternatives=true&steps=true"
                 req = urllib.request.Request(url, headers={'User-Agent': 'IntelliRoute/1.0'})
                 alt_route = None
-                with urllib.request.urlopen(req, timeout=6) as res:
+                with urllib.request.urlopen(req, timeout=12) as res:
                     osrm = json.loads(res.read().decode('utf-8'))
                     routes_list = osrm.get('routes', [])
                     chosen = routes_list[1] if len(routes_list) > 1 else (routes_list[0] if routes_list else None)
@@ -466,6 +492,7 @@ class IntelliRouteHandler(SimpleHTTPRequestHandler):
                             "duration_min": dur_min,
                             "duration_text": format_duration(chosen['duration']),
                             "coordinates": sub,
+                            "steps": extract_osrm_steps(chosen),
                             "recommended": True,
                             "congestion_level": "low",
                             "label": f"Real-Time Alternate Bypass ({dist_km} km · {format_duration(chosen['duration'])})"

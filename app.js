@@ -63,6 +63,9 @@ let lastSpokenAt = 0;
 let lastUrgentSpokenAt = 0;
 let lastTurnSpoken = '';
 let suppressNextRouteSpeech = false;
+let activeRoutePlan = null;
+let routeSummarySpokenAt = 0;
+let stepVoiceStages = {};
 
 document.addEventListener('pointerdown', () => { speechUnlocked = true; }, true);
 document.addEventListener('keydown', () => { speechUnlocked = true; }, true);
@@ -387,10 +390,16 @@ function fetchRoutes() {
 
     clearRoutes();
 
-    // 1. Full-resolution cached corridor for exact Kamareddy <-> Hyderabad preset (2,148 / 1,809 OSRM points)
+    // 1. Full-resolution cached corridor for exact Kamareddy <-> Hyderabad preset (100% OSRM geometry + real steps)
     if (isKamareddyToHyd && typeof EMBEDDED_TARMAC_BYPASS !== 'undefined' && typeof EMBEDDED_TARMAC_CENTRAL !== 'undefined') {
         const bypassCoords = isDefaultReverse ? EMBEDDED_TARMAC_BYPASS.slice().reverse() : EMBEDDED_TARMAC_BYPASS;
         const centralCoords = isDefaultReverse ? EMBEDDED_TARMAC_CENTRAL.slice().reverse() : EMBEDDED_TARMAC_CENTRAL;
+        const bypassSteps = isDefaultReverse
+            ? (typeof EMBEDDED_TARMAC_BYPASS_REV_STEPS !== 'undefined' ? EMBEDDED_TARMAC_BYPASS_REV_STEPS : [])
+            : (typeof EMBEDDED_TARMAC_BYPASS_STEPS !== 'undefined' ? EMBEDDED_TARMAC_BYPASS_STEPS : []);
+        const centralSteps = isDefaultReverse
+            ? (typeof EMBEDDED_TARMAC_CENTRAL_REV_STEPS !== 'undefined' ? EMBEDDED_TARMAC_CENTRAL_REV_STEPS : [])
+            : (typeof EMBEDDED_TARMAC_CENTRAL_STEPS !== 'undefined' ? EMBEDDED_TARMAC_CENTRAL_STEPS : []);
         const d1 = calcPathDist(bypassCoords);
         const d2 = calcPathDist(centralCoords);
 
@@ -401,6 +410,7 @@ function fetchRoutes() {
                 duration_min: Math.round(d1 / 68 * 60),
                 duration_text: formatTime(Math.round(d1 / 68 * 60)),
                 coordinates: bypassCoords,
+                steps: bypassSteps,
                 recommended: true,
                 congestion_level: 'low',
                 label: 'Recommended Alternate Route (Fastest ORR Bypass)',
@@ -412,6 +422,7 @@ function fetchRoutes() {
                 duration_min: Math.round(d2 / 42 * 60) + 30,
                 duration_text: formatTime(Math.round(d2 / 42 * 60) + 30),
                 coordinates: centralCoords,
+                steps: centralSteps,
                 recommended: false,
                 congestion_level: 'high',
                 label: 'Central NH44 Corridor (Necklace Rd / Tank Bund)',
@@ -423,8 +434,8 @@ function fetchRoutes() {
         return;
     }
 
-    // 2. All-India Live Dynamic Routing via OSRM Backend (100% full road geometry)
-    showToast('🛣️ Calculating real road route across India...');
+    // 2. All-India Live Dynamic Routing via OSRM Backend (100% full road geometry + steps)
+    showToast('🛣️ Calculating real road route & reviewing turns...');
     fetch('/api/route', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -443,8 +454,8 @@ function fetchRoutes() {
             }
         })
         .catch(() => {
-            // Direct browser fallback to OSRM with overview=full if backend route API is unavailable
-            const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${originCoords.lng},${originCoords.lat};${destCoords.lng},${destCoords.lat}?alternatives=true&overview=full&geometries=geojson`;
+            // Direct browser fallback to OSRM with overview=full&steps=true
+            const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${originCoords.lng},${originCoords.lat};${destCoords.lng},${destCoords.lat}?alternatives=true&overview=full&geometries=geojson&steps=true`;
             fetch(osrmUrl)
                 .then(r => r.json())
                 .then(osrm => {
@@ -455,6 +466,7 @@ function fetchRoutes() {
                             duration_min: Math.max(1, Math.round(rt.duration / 60)),
                             duration_text: formatTime(Math.max(1, Math.round(rt.duration / 60))),
                             coordinates: rt.geometry.coordinates.map(([lng, lat]) => [Math.round(lat * 100000) / 100000, Math.round(lng * 100000) / 100000]),
+                            steps: extractOsrmStepsClient(rt),
                             recommended: idx === 0,
                             congestion_level: idx === 0 ? 'low' : 'high',
                             label: idx === 0 ? 'Recommended Route (Full OSRM Road Geometry)' : 'Alternate Corridor',
@@ -525,18 +537,24 @@ function displayRoutes(routes) {
         if (pETA) pETA.textContent = `${routes[0].distance_km} km · ${routes[0].duration_text}`;
     }
 
-    // Automatically Launch Live Vehicle Simulation (Google Maps Style HUD)
+    // Review entire active route & prepare live Google Maps turn-by-turn directions
+    selectedRouteIndex = 0;
+    activeRoutePlan = prepareRoutePlan(routes[0]);
+    renderDirectionsDrawer(activeRoutePlan);
+    updateLiveTurnInstruction(0, 0);
+
+    // Dynamically speak route review briefing (never hardcoded strings)
     if (suppressNextRouteSpeech) {
         suppressNextRouteSpeech = false;
-    } else if (routes[0]) {
-        const spokenDest = formatSpokenDest(destCoords);
-        speakAI(`Fastest route to ${spokenDest} selected. ${routes[0].distance_km} kilometers, estimated time ${routes[0].duration_text}.`, {
-            key: `route-${spokenDest}-${routes[0].distance_km}`,
+    } else if (routes[0] && activeRoutePlan) {
+        const spokenBrief = buildDynamicRouteSummarySpeech(routes[0], activeRoutePlan);
+        routeSummarySpokenAt = Date.now();
+        speakAI(spokenBrief, {
+            key: `route-${activeRoutePlan.totalKm}-${activeRoutePlan.turns.length}`,
             cooldownMs: 3000
         });
     }
 
-    selectedRouteIndex = 0;
     setTimeout(() => {
         startNavigation();
     }, 600);
@@ -564,6 +582,11 @@ function startNavigation() {
     navSpeed = 1;
     inFlightAlertTriggered = false;
     lastTurnSpoken = '';
+    stepVoiceStages = {};
+    if (!activeRoutePlan || activeRoutePlan.coords !== route.coordinates) {
+        activeRoutePlan = prepareRoutePlan(route);
+        renderDirectionsDrawer(activeRoutePlan);
+    }
 
     const coords = route.coordinates;
 
@@ -622,9 +645,10 @@ function startNavigation() {
 
         navCoordIndex = segIdx;
         if (segIdx >= coords.length - 1) {
+            const arrivedLabel = formatSpokenDest(destCoords);
             stopNavigation();
-            showToast('🏁 You have arrived at your destination safely!');
-            speakAI('You have arrived at your destination safely.', { priority: 'urgent', key: 'arrived', cooldownMs: 5000 });
+            showToast(`🏁 Arrived at ${arrivedLabel}`);
+            speakAI(`Arrived at ${arrivedLabel}.`, { priority: 'urgent', key: 'arrived', cooldownMs: 5000 });
             return;
         }
 
@@ -665,8 +689,8 @@ function startNavigation() {
         if (hudDist) hudDist.textContent = `${Math.round(remainingDist * 10) / 10} km`;
         if (hudETA) hudETA.textContent = formatTime(remainingMinutes);
 
-        // Turn instruction updates
-        updateLiveTurnInstruction(coords, segIdx);
+        // Live Turn-by-Turn Google Maps Countdown & Dynamic Route-Reviewed Voice
+        updateLiveTurnInstruction(segIdx, segProgress);
     }, 100);
 }
 
@@ -679,52 +703,346 @@ function stopNavigation() {
     if (hud) hud.style.display = 'none';
 }
 
-function updateLiveTurnInstruction(coords, idx) {
-    const textEl = document.getElementById('hudTurnText');
-    const iconEl = document.getElementById('hudTurnIcon');
-    const roadEl = document.getElementById('hudRoad');
-    if (!textEl || !iconEl || !roadEl) return;
+// ============ DYNAMIC ROUTE REVIEW & GOOGLE MAPS DIRECTIONS ENGINE ============
+function extractOsrmStepsClient(osrmRoute) {
+    const steps = [];
+    (osrmRoute.legs || []).forEach(leg => {
+        (leg.steps || []).forEach(s => {
+            const m = s.maneuver || {};
+            const loc = m.location;
+            steps.push({
+                type: m.type || 'turn',
+                modifier: m.modifier || '',
+                exit: m.exit || null,
+                name: (s.name || s.ref || '').trim(),
+                ref: (s.ref || '').trim(),
+                distance: Math.round((s.distance || 0) * 10) / 10,
+                duration: Math.round((s.duration || 0) * 10) / 10,
+                loc: (loc && loc.length >= 2) ? [Math.round(loc[1] * 100000) / 100000, Math.round(loc[0] * 100000) / 100000] : null
+            });
+        });
+    });
+    return steps;
+}
 
-    if (idx + 4 >= coords.length) {
-        textEl.textContent = 'Arriving at Destination';
-        iconEl.textContent = '🏁';
-        roadEl.textContent = destCoords ? destCoords.name : 'Destination Ahead';
-        if (lastTurnSpoken !== 'arriving') {
-            lastTurnSpoken = 'arriving';
-            speakAI(`Approaching ${formatSpokenDest(destCoords)}.`, { key: 'turn-arriving', cooldownMs: 15000 });
+function buildGeometryFallbackSteps(coords, cumDist) {
+    const steps = [{
+        type: 'depart',
+        modifier: '',
+        name: originCoords ? formatSpokenDest(originCoords) : '',
+        distance: 0,
+        coordIdx: 0,
+        atKm: 0
+    }];
+    let lastTurnIdx = 0;
+    const look = Math.max(1, Math.min(4, Math.floor(coords.length / 20)));
+    for (let i = look; i < coords.length - look; i += look) {
+        const b1 = calcBearing(coords[i - look][0], coords[i - look][1], coords[i][0], coords[i][1]);
+        const b2 = calcBearing(coords[i][0], coords[i][1], coords[i + look][0], coords[i + look][1]);
+        let diff = (b2 - b1 + 360) % 360;
+        if (diff > 180) diff -= 360;
+        if (Math.abs(diff) >= 24 && (cumDist[i] - cumDist[lastTurnIdx]) >= 0.12) {
+            const mod = diff > 65 ? 'sharp right' : diff > 24 ? 'right' : diff < -65 ? 'sharp left' : 'left';
+            steps.push({
+                type: 'turn',
+                modifier: mod,
+                name: '',
+                distance: Math.round((cumDist[i] - cumDist[lastTurnIdx]) * 1000),
+                coordIdx: i,
+                atKm: cumDist[i]
+            });
+            lastTurnIdx = i;
         }
+    }
+    const endIdx = coords.length - 1;
+    steps.push({
+        type: 'arrive',
+        modifier: '',
+        name: destCoords ? formatSpokenDest(destCoords) : '',
+        distance: Math.round((cumDist[endIdx] - cumDist[lastTurnIdx]) * 1000),
+        coordIdx: endIdx,
+        atKm: cumDist[endIdx]
+    });
+    return steps;
+}
+
+function describeManeuver(step) {
+    const type = (step.type || 'turn').toLowerCase();
+    const mod = (step.modifier || '').toLowerCase();
+    const road = (step.name || step.ref || '').trim();
+    const destLabel = formatSpokenDest(destCoords);
+
+    if (type === 'arrive') {
+        const label = `Arrive at ${road || destLabel}`;
+        return { icon: '🏁', action: 'Arrive', road: road || destLabel, fullLabel: label, spoken: `arrive at ${road || destLabel}`, isTurn: true };
+    }
+    if (type === 'depart') {
+        const dirWord = mod ? `${mod} ` : '';
+        const act = road ? `Head ${dirWord}on ${road}`.trim() : 'Start route';
+        return { icon: '↑', action: 'Head', road, fullLabel: act, spoken: act.toLowerCase(), isTurn: false };
+    }
+    if (type === 'rotary' || type === 'roundabout' || type === 'exit rotary') {
+        const exitNum = step.exit ? `exit ${step.exit}` : 'the exit';
+        const act = `At roundabout, take ${exitNum}`;
+        return {
+            icon: '🔄',
+            action: act,
+            road,
+            fullLabel: road ? `${act} onto ${road}` : act,
+            spoken: road ? `at the roundabout, take ${exitNum} onto ${road}` : `at the roundabout, take ${exitNum}`,
+            isTurn: true
+        };
+    }
+
+    let icon = '↑';
+    let verb = 'Continue';
+    if (mod === 'sharp right') { icon = '⮫'; verb = 'Take sharp right'; }
+    else if (mod === 'right') { icon = '↱'; verb = 'Turn right'; }
+    else if (mod === 'slight right') { icon = '↗'; verb = type === 'fork' ? 'Keep right at fork' : 'Keep right'; }
+    else if (mod === 'sharp left') { icon = '⮪'; verb = 'Take sharp left'; }
+    else if (mod === 'left') { icon = '↰'; verb = 'Turn left'; }
+    else if (mod === 'slight left') { icon = '↖'; verb = type === 'fork' ? 'Keep left at fork' : 'Keep left'; }
+    else if (mod === 'uturn') { icon = '↺'; verb = 'Make a U-turn'; }
+    else if (type === 'off ramp') { icon = '↗'; verb = 'Take exit ramp'; }
+    else if (type === 'on ramp' || type === 'merge') { icon = '↗'; verb = 'Merge onto highway'; }
+    else if (type === 'fork') { icon = '⑂'; verb = 'Take fork'; }
+
+    const isActionableTurn = ['right', 'sharp right', 'slight right', 'left', 'sharp left', 'slight left', 'uturn'].includes(mod) ||
+        ['off ramp', 'on ramp', 'merge', 'fork', 'end of road'].includes(type);
+    const fullLabel = road ? `${verb} onto ${road}` : verb;
+    const spoken = road ? `${verb.toLowerCase()} onto ${road}` : verb.toLowerCase();
+    return { icon, action: verb, road, fullLabel, spoken, isTurn: isActionableTurn };
+}
+
+function formatDistBadge(km) {
+    if (km <= 0.035) return 'Now';
+    if (km < 1.0) return `${Math.max(10, Math.round(km * 100) * 10)} m`;
+    if (km < 10) return `${km.toFixed(1)} km`;
+    return `${Math.round(km)} km`;
+}
+
+function formatDistSpoken(km) {
+    if (km <= 0.05) return 'right now';
+    if (km < 1.0) {
+        const m = Math.max(20, Math.round(km * 100) * 10);
+        return `${m} meters`;
+    }
+    const val = Math.round(km * 10) / 10;
+    return val === 1 ? '1 kilometer' : `${val} kilometers`;
+}
+
+function prepareRoutePlan(route) {
+    if (!route || !route.coordinates || route.coordinates.length < 2) return null;
+    const coords = route.coordinates;
+    const cumDist = new Array(coords.length).fill(0);
+    for (let i = 1; i < coords.length; i++) {
+        cumDist[i] = cumDist[i - 1] + calcDist(coords[i - 1][0], coords[i - 1][1], coords[i][0], coords[i][1]);
+    }
+    const totalKm = cumDist[coords.length - 1];
+
+    const rawSteps = (Array.isArray(route.steps) && route.steps.length >= 2)
+        ? route.steps
+        : buildGeometryFallbackSteps(coords, cumDist);
+
+    let searchStart = 0;
+    const mapped = rawSteps.map((s, idx) => {
+        let cIdx = typeof s.coordIdx === 'number' ? s.coordIdx : searchStart;
+        if (s.loc && s.loc.length >= 2 && typeof s.coordIdx !== 'number') {
+            let bestDist = Infinity;
+            let bestIdx = searchStart;
+            for (let i = searchStart; i < coords.length; i++) {
+                const d = calcDist(s.loc[0], s.loc[1], coords[i][0], coords[i][1]);
+                if (d < bestDist) {
+                    bestDist = d;
+                    bestIdx = i;
+                } else if (bestDist < 0.08 && d > bestDist + 0.25) {
+                    break;
+                }
+            }
+            cIdx = bestIdx;
+            searchStart = bestIdx;
+        } else if (idx === rawSteps.length - 1) {
+            cIdx = coords.length - 1;
+        }
+
+        const desc = describeManeuver(s);
+        return {
+            ...s,
+            ...desc,
+            coordIdx: cIdx,
+            atKm: cumDist[cIdx] || 0
+        };
+    });
+
+    // Build reviewed actionable turns list (plus depart road context)
+    const turns = [];
+    const roadDistMap = {};
+    mapped.forEach((st, i) => {
+        const nextKm = (i + 1 < mapped.length) ? mapped[i + 1].atKm : totalKm;
+        const legKm = Math.max(0, nextKm - st.atKm);
+        st.legKm = legKm;
+        if (st.road) {
+            roadDistMap[st.road] = (roadDistMap[st.road] || 0) + (st.distance ? st.distance / 1000 : legKm);
+        }
+        if (st.type !== 'depart' && (st.isTurn || (st.type === 'new name' && st.road && legKm > 0.25))) {
+            turns.push(st);
+        }
+    });
+
+    if (turns.length === 0 && mapped.length > 0) {
+        turns.push(mapped[mapped.length - 1]);
+    }
+
+    const topRoads = Object.entries(roadDistMap)
+        .filter(([rName]) => Boolean(rName))
+        .sort((a, b) => b[1] - a[1])
+        .map(([rName]) => rName);
+
+    return {
+        coords,
+        cumDist,
+        totalKm,
+        allSteps: mapped,
+        turns,
+        topRoads
+    };
+}
+
+function formatDurationSpoken(durText) {
+    return String(durText || '')
+        .replace(/(\d+)\s*hr\b/gi, (_, n) => `${n} ${n === '1' ? 'hour' : 'hours'}`)
+        .replace(/(\d+)\s*min\b/gi, (_, n) => `${n} ${n === '1' ? 'minute' : 'minutes'}`);
+}
+
+function buildDynamicRouteSummarySpeech(route, plan) {
+    const destLabel = formatSpokenDest(destCoords);
+    const viaRoads = plan.topRoads.slice(0, 2);
+    const viaClause = viaRoads.length > 0 ? ` via ${viaRoads.join(' and ')}` : '';
+    const firstTurn = plan.turns.find(t => t.atKm >= 0.03) || plan.turns[0];
+    const nextClause = firstTurn
+        ? ` Next, ${firstTurn.spoken} in ${formatDistSpoken(firstTurn.atKm)}.`
+        : '';
+    return `Reviewed route to ${destLabel}: ${route.distance_km} kilometers, ${formatDurationSpoken(route.duration_text)}${viaClause}, with ${plan.turns.length} turns.${nextClause}`;
+}
+
+function renderDirectionsDrawer(plan) {
+    const listEl = document.getElementById('routeDirectionsList');
+    const metaEl = document.getElementById('routeReviewMeta');
+    if (!listEl || !plan) return;
+
+    const viaText = plan.topRoads.length > 0 ? ` · via ${plan.topRoads.slice(0, 2).join(', ')}` : '';
+    if (metaEl) {
+        metaEl.textContent = `Route Review · ${plan.turns.length} turns · ${Math.round(plan.totalKm * 10) / 10} km${viaText}`;
+    }
+
+    listEl.innerHTML = '';
+    plan.turns.forEach((step, idx) => {
+        const row = document.createElement('div');
+        row.className = 'direction-step-item';
+        row.dataset.stepIndex = String(idx);
+
+        const iconSpan = document.createElement('span');
+        iconSpan.className = 'direction-step-icon';
+        iconSpan.textContent = step.icon;
+
+        const textSpan = document.createElement('span');
+        textSpan.className = 'direction-step-text';
+        textSpan.textContent = step.fullLabel;
+
+        const distSpan = document.createElement('span');
+        distSpan.className = 'direction-step-dist';
+        distSpan.textContent = formatDistBadge(step.atKm);
+
+        row.appendChild(iconSpan);
+        row.appendChild(textSpan);
+        row.appendChild(distSpan);
+        listEl.appendChild(row);
+    });
+}
+
+function maybeSpeakDynamicManeuver(step, distKm, stepIdx, currentRoad) {
+    if (!step) return;
+    if (!stepVoiceStages[stepIdx]) stepVoiceStages[stepIdx] = {};
+    const stages = stepVoiceStages[stepIdx];
+    const legKm = Math.max(step.legKm || 0, distKm);
+
+    if (distKm <= 0.075 && !stages.near) {
+        stages.near = true;
+        speakAI(`Now, ${step.spoken}.`, { key: `step-near-${stepIdx}`, cooldownMs: 4000 });
         return;
     }
 
-    const c1 = coords[idx];
-    const c2 = coords[Math.min(coords.length - 1, idx + 2)];
-    const c3 = coords[Math.min(coords.length - 1, idx + 4)];
-
-    const b1 = calcBearing(c1[0], c1[1], c2[0], c2[1]);
-    const b2 = calcBearing(c2[0], c2[1], c3[0], c3[1]);
-    let diff = (b2 - b1 + 360) % 360;
-    if (diff > 180) diff -= 360;
-
-    if (diff > 25) {
-        textEl.textContent = 'In 200m, Turn Right onto Highway Link';
-        iconEl.textContent = '⮡';
-        if (idx >= 4 && lastTurnSpoken !== 'right') {
-            lastTurnSpoken = 'right';
-            speakAI('In 200 meters, turn right.', { key: 'turn-right', cooldownMs: 8000 });
-        }
-    } else if (diff < -25) {
-        textEl.textContent = 'In 200m, Turn Left onto Express Lane';
-        iconEl.textContent = '⮠';
-        if (idx >= 4 && lastTurnSpoken !== 'left') {
-            lastTurnSpoken = 'left';
-            speakAI('In 200 meters, keep left.', { key: 'turn-left', cooldownMs: 8000 });
-        }
-    } else {
-        textEl.textContent = 'Continue straight on Highway Tarmac';
-        iconEl.textContent = '↑';
-        lastTurnSpoken = 'straight';
+    const midThreshold = Math.min(0.65, Math.max(0.25, legKm * 0.45));
+    if (distKm > 0.08 && distKm <= midThreshold && !stages.mid) {
+        stages.mid = true;
+        speakAI(`In ${formatDistSpoken(distKm)}, ${step.spoken}.`, { key: `step-mid-${stepIdx}`, cooldownMs: 4000 });
+        return;
     }
-    roadEl.textContent = 'NH44 Corridor · Highway smooth flow';
+
+    // Highway / long straight leg cue once well past initial route review speech
+    if (distKm >= 1.2 && !stages.far && (Date.now() - routeSummarySpokenAt) > 5500) {
+        stages.far = true;
+        const onRoad = currentRoad ? `Continue on ${currentRoad} for ` : 'Follow route for ';
+        speakAI(`${onRoad}${formatDistSpoken(distKm)}, then ${step.spoken}.`, { key: `step-far-${stepIdx}`, cooldownMs: 6000 });
+    }
+}
+
+function updateLiveTurnInstruction(segIdx, segProgress = 0) {
+    const textEl = document.getElementById('hudTurnText');
+    const distEl = document.getElementById('hudTurnDist');
+    const iconEl = document.getElementById('hudTurnIcon');
+    const roadEl = document.getElementById('hudRoad');
+    const thenEl = document.getElementById('hudThenStrip');
+    if (!textEl || !iconEl || !roadEl || !activeRoutePlan) return;
+
+    const { coords, cumDist, allSteps, turns } = activeRoutePlan;
+    const safeIdx = Math.min(Math.max(0, segIdx), coords.length - 1);
+    const segLen = (safeIdx + 1 < coords.length) ? Math.max(0, cumDist[safeIdx + 1] - cumDist[safeIdx]) : 0;
+    const traveledKm = (cumDist[safeIdx] || 0) + segLen * (segProgress || 0);
+
+    // Find current active road name from allSteps
+    let currentRoad = '';
+    for (let i = allSteps.length - 1; i >= 0; i--) {
+        if (allSteps[i].atKm <= traveledKm + 0.01 && allSteps[i].road) {
+            currentRoad = allSteps[i].road;
+            break;
+        }
+    }
+
+    // Find next upcoming turn ahead of the vehicle
+    let upcomingIdx = turns.findIndex(t => t.atKm > traveledKm + 0.015);
+    if (upcomingIdx === -1) upcomingIdx = turns.length - 1;
+    const nextTurn = turns[upcomingIdx];
+    const distToTurnKm = Math.max(0, nextTurn.atKm - traveledKm);
+
+    iconEl.textContent = nextTurn.icon;
+    if (distEl) distEl.textContent = formatDistBadge(distToTurnKm);
+    textEl.textContent = nextTurn.fullLabel;
+    roadEl.textContent = currentRoad
+        ? `On ${currentRoad} · Step ${upcomingIdx + 1} of ${turns.length}`
+        : `${getActiveCorridor()} · Step ${upcomingIdx + 1} of ${turns.length}`;
+
+    if (thenEl) {
+        const afterTurn = turns[upcomingIdx + 1];
+        if (afterTurn) {
+            const afterGap = Math.max(0, afterTurn.atKm - nextTurn.atKm);
+            thenEl.textContent = `Then ${afterTurn.icon} ${afterTurn.fullLabel} (${formatDistBadge(afterGap)})`;
+            thenEl.style.display = 'block';
+        } else {
+            thenEl.style.display = 'none';
+        }
+    }
+
+    // Highlight active step in expandable Route Directions drawer
+    const rows = document.querySelectorAll('#routeDirectionsList .direction-step-item');
+    rows.forEach((row, idx) => {
+        row.classList.toggle('active', idx === upcomingIdx);
+        row.classList.toggle('passed', idx < upcomingIdx);
+    });
+
+    if (navActive && !navPaused) {
+        maybeSpeakDynamicManeuver(nextTurn, distToTurnKm, upcomingIdx, currentRoad);
+    }
 }
 
 // ============ SEARCH ALONG ROUTE (GENUINE LIVE OPENSTREETMAP POIS) ============
@@ -965,11 +1283,15 @@ function showWhatsAppSurgePopup(data) {
 
     banner.style.display = 'block';
 
-    const densityUpper = String(data.density || '').toUpperCase();
-    const spokenAlert = densityUpper.includes('AUTO-DETECTED')
-        ? 'Warning! 18 slow mobile GPS signals detected ahead. Automatically diverting to fastest alternate route.'
-        : `Traffic alert on ${getActiveCorridor()}. High congestion ahead. Automatically diverting to fastest alternate route.`;
-    speakAI(spokenAlert, { priority: 'urgent', key: `surge-${data.location}`, cooldownMs: 3000 });
+    const locDesc = (data.location || getActiveCorridor()).replace(/·/g, 'on');
+    const densityDesc = String(data.density || 'traffic congestion').toLowerCase();
+    const delayPhrase = data.delay_min ? ` Delay is ${data.delay_min} minutes.` : '';
+    const altDesc = data.alternate_route ? ` Switching to ${data.alternate_route}.` : ' Recalculating alternate route.';
+    speakAI(`Alert near ${locDesc}: ${densityDesc}.${delayPhrase}${altDesc}`, {
+        priority: 'urgent',
+        key: `surge-${data.location}-${data.density}`,
+        cooldownMs: 3000
+    });
 
     // Automatically switch to the real-time alternate route (no button click needed)
     if (!data._alreadyDiverted) {
@@ -1005,25 +1327,59 @@ function applyDetour(keepBannerOpen = false) {
         .then(r => r.json())
         .then(data => {
             if (data && data.success && data.route) {
-                suppressNextRouteSpeech = true;
-                clearRoutes();
-                currentRoutes = [data.route];
-                displayRoutes(currentRoutes);
-                showToast(`✅ Diverted to real-time alternate route (${data.route.distance_km} km · ${data.route.duration_text})!`);
-                speakAI(`Detour active. Alternate bypass is ${data.route.distance_km} kilometers, ${data.route.duration_text}.`, {
-                    queueAfterUrgent: true,
-                    key: `detour-${data.route.distance_km}`,
-                    cooldownMs: 3000
-                });
+                applyAlternateRouteResult(data.route);
             } else {
-                selectedRouteIndex = 0;
-                startNavigation();
+                throw new Error('No backend alternate');
             }
         })
         .catch(() => {
-            selectedRouteIndex = 0;
-            startNavigation();
+            const altOsrmUrl = `https://router.project-osrm.org/route/v1/driving/${startPos.lng},${startPos.lat};${endPos.lng},${endPos.lat}?overview=full&geometries=geojson&alternatives=true&steps=true`;
+            fetch(altOsrmUrl)
+                .then(r => r.json())
+                .then(osrm => {
+                    const list = osrm.routes || [];
+                    const chosen = list.length > 1 ? list[1] : list[0];
+                    if (chosen) {
+                        const distKm = Math.round((chosen.distance / 1000) * 10) / 10;
+                        const durText = formatTime(Math.max(1, Math.round(chosen.duration / 60)));
+                        applyAlternateRouteResult({
+                            index: 0,
+                            distance_km: distKm,
+                            duration_min: Math.max(1, Math.round(chosen.duration / 60)),
+                            duration_text: durText,
+                            coordinates: chosen.geometry.coordinates.map(([lng, lat]) => [Math.round(lat * 100000) / 100000, Math.round(lng * 100000) / 100000]),
+                            steps: extractOsrmStepsClient(chosen),
+                            recommended: true,
+                            congestion_level: 'low',
+                            label: `Real-Time Alternate Bypass (${distKm} km · ${durText})`
+                        });
+                    } else {
+                        selectedRouteIndex = 0;
+                        startNavigation();
+                    }
+                })
+                .catch(() => {
+                    selectedRouteIndex = 0;
+                    startNavigation();
+                });
         });
+}
+
+function applyAlternateRouteResult(altRoute) {
+    suppressNextRouteSpeech = true;
+    clearRoutes();
+    currentRoutes = [altRoute];
+    displayRoutes(currentRoutes);
+    showToast(`✅ Diverted to real-time alternate route (${altRoute.distance_km} km · ${altRoute.duration_text})!`);
+    const plan = activeRoutePlan || prepareRoutePlan(altRoute);
+    const viaRoads = (plan && plan.topRoads.length > 0) ? ` via ${plan.topRoads.slice(0, 2).join(' and ')}` : '';
+    const firstTurn = (plan && plan.turns && plan.turns[0]) ? ` First, ${plan.turns[0].spoken} in ${formatDistSpoken(plan.turns[0].atKm)}.` : '';
+    routeSummarySpokenAt = Date.now();
+    speakAI(`Alternate route active${viaRoads}: ${altRoute.distance_km} kilometers, ${formatDurationSpoken(altRoute.duration_text)}.${firstTurn}`, {
+        queueAfterUrgent: true,
+        key: `detour-${altRoute.distance_km}`,
+        cooldownMs: 3000
+    });
 }
 
 // ============ INCIDENT MODAL ============
@@ -1212,12 +1568,22 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Spoken AI Voice Toggle (Top Nav + HUD)
+    // Spoken AI Voice Toggle (Top Nav + HUD) & Expandable Directions Steps Drawer
     updateVoiceToggleUI();
     const voiceToggleBtn = document.getElementById('voiceToggleBtn');
     if (voiceToggleBtn) voiceToggleBtn.addEventListener('click', toggleVoiceCoPilot);
     const hudVoiceToggle = document.getElementById('hudVoiceToggle');
     if (hudVoiceToggle) hudVoiceToggle.addEventListener('click', toggleVoiceCoPilot);
+
+    const hudStepsToggle = document.getElementById('hudStepsToggle');
+    const drawerEl = document.getElementById('routeDirectionsDrawer');
+    if (hudStepsToggle && drawerEl) {
+        hudStepsToggle.addEventListener('click', () => {
+            const isOpen = drawerEl.style.display === 'block';
+            drawerEl.style.display = isOpen ? 'none' : 'block';
+            hudStepsToggle.classList.toggle('active', !isOpen);
+        });
+    }
 
     // HUD View Toggle (Street View / Route Overview)
     const hudViewToggle = document.getElementById('hudViewToggle');

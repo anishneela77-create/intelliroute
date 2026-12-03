@@ -13,7 +13,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     
     <!-- App CSS -->
-    <link rel="stylesheet" href="style.css?v=20261203a">
+    <link rel="stylesheet" href="style.css?v=20261203b">
 </head>
 <body>
     <!-- Top Navigation Bar -->
@@ -125,11 +125,24 @@
     <!-- Navigation HUD -->
     <div class="nav-hud" id="navHud" style="display:none;">
         <div class="hud-top">
-            <div class="hud-instruction" id="hudInstruction">
-                <span class="hud-turn-icon" id="hudTurnIcon">↑</span>
-                <span id="hudTurnText">Ready to navigate</span>
+            <div class="hud-gmaps-row">
+                <div class="hud-turn-badge">
+                    <span class="hud-turn-icon" id="hudTurnIcon">↑</span>
+                    <span class="hud-turn-dist" id="hudTurnDist">--</span>
+                </div>
+                <div class="hud-turn-details">
+                    <div class="hud-instruction-text" id="hudTurnText">Reviewing active route...</div>
+                    <div class="hud-road" id="hudRoad">Calculating live turn-by-turn steps</div>
+                </div>
+                <button class="hud-steps-btn" id="hudStepsToggle" title="View full route directions">📋 Steps</button>
             </div>
-            <div class="hud-road" id="hudRoad">NH44 Corridor · Highway clear ahead</div>
+            <div class="hud-then-strip" id="hudThenStrip" style="display:none;">Then --</div>
+        </div>
+        <div class="route-directions-drawer" id="routeDirectionsDrawer" style="display:none;">
+            <div class="directions-drawer-header">
+                <span id="routeReviewMeta">Route Directions Review</span>
+            </div>
+            <div class="directions-drawer-list" id="routeDirectionsList"></div>
         </div>
         <div class="hud-stats">
             <div class="hud-stat">
@@ -233,7 +246,7 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     
     <!-- Embedded Tarmac & App JS -->
-    <script src="embedded_tarmac.js?v=20261203a"></script>
-    <script src="app.js?v=20261203a"></script>
+    <script src="embedded_tarmac.js?v=20261203b"></script>
+    <script src="app.js?v=20261203b"></script>
 </body>
 </html>
