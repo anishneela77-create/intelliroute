@@ -138,18 +138,21 @@ class NotificationGateway:
                 "timestamp": datetime.now().strftime('%H:%M:%S')
             }
 
+            sent = False
             if green_id and green_token:
                 try:
-                    clean_digits = "".join(c for c in phone if c.isdigit())
+                    chat_id = phone if "@g.us" in phone or "@c.us" in phone else f"{''.join(c for c in phone if c.isdigit())}@c.us"
                     url = f"https://api.green-api.com/waInstance{green_id}/sendMessage/{green_token}"
                     body_json = json.dumps({
-                        "chatId": f"{clean_digits}@c.us",
+                        "chatId": chat_id,
                         "message": custom_text
                     }).encode("utf-8")
                     req = urllib.request.Request(url, data=body_json, method="POST")
                     req.add_header("Content-Type", "application/json")
                     with urllib.request.urlopen(req, timeout=8) as res:
                         log["green_status"] = res.status
+                        if res.status in (200, 201):
+                            sent = True
                         print(f"  ✅ Sent Green-API WhatsApp alert to {phone} (HTTP {res.status})")
                 except urllib.error.HTTPError as e:
                     err_body = e.read().decode("utf-8", errors="ignore")
@@ -158,7 +161,8 @@ class NotificationGateway:
                 except Exception as e:
                     log["green_error"] = str(e)
                     print(f"  ⚠️ Green-API Error for {phone}: {e}")
-            elif meta_token and meta_phone_id:
+
+            if not sent and meta_token and meta_phone_id:
                 try:
                     clean_digits = "".join(c for c in phone if c.isdigit())
                     url = f"https://graph.facebook.com/v21.0/{meta_phone_id}/messages"
@@ -173,6 +177,8 @@ class NotificationGateway:
                     req.add_header("Content-Type", "application/json")
                     with urllib.request.urlopen(req, timeout=8) as res:
                         log["meta_status"] = res.status
+                        if res.status in (200, 201):
+                            sent = True
                         print(f"  ✅ Sent Meta WhatsApp alert to {phone} (HTTP {res.status})")
                 except urllib.error.HTTPError as e:
                     err_body = e.read().decode("utf-8", errors="ignore")
@@ -181,7 +187,8 @@ class NotificationGateway:
                 except Exception as e:
                     log["meta_error"] = str(e)
                     print(f"  ⚠️ Meta Cloud API Error for {phone}: {e}")
-            elif sid and token:
+
+            if not sent and sid and token:
                 try:
                     to_wa = phone if phone.startswith("whatsapp:") else f"whatsapp:{phone}"
                     url = f"https://api.twilio.com/2010-04-01/Accounts/{sid}/Messages.json"
@@ -202,11 +209,15 @@ class NotificationGateway:
                     req.add_header("Content-Type", "application/x-www-form-urlencoded")
                     with urllib.request.urlopen(req, timeout=8) as res:
                         log["twilio_status"] = res.status
+                        if res.status in (200, 201):
+                            sent = True
                         print(f"  ✅ Sent WhatsApp alert to {phone} (HTTP {res.status})")
                 except Exception as e:
                     log["twilio_error"] = str(e)
                     print(f"  ⚠️ Twilio Error for {phone}: {e}")
-            else:
+
+            if not sent:
+                log["status"] = "SIMULATION_ONLY"
                 print(f"  ℹ️ [SIMULATION] Sent alert to {phone}")
 
             dispatch_logs.append(log)

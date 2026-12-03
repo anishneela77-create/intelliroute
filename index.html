@@ -13,7 +13,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     
     <!-- App CSS -->
-    <link rel="stylesheet" href="style.css?v=20261202d">
+    <link rel="stylesheet" href="style.css?v=20261203a">
 </head>
 <body>
     <!-- Top Navigation Bar -->
@@ -59,6 +59,7 @@
                 <button id="editPhoneBtn" style="border:1px solid #cbd5e1; background:white; color:#475569; font-size:11px; font-weight:600; padding:4px 8px; border-radius:6px; cursor:pointer;" onclick="editDriverPhone()" title="Edit phone number">Edit</button>
                 <button id="savePhoneBtn" style="border:none; background:#10b981; color:white; font-size:11px; font-weight:600; padding:4px 9px; border-radius:6px; cursor:pointer;" onclick="registerDriverPhone()">Save</button>
             </div>
+            <button id="voiceToggleBtn" class="voice-toggle-btn" title="Toggle Spoken AI Voice Co-Pilot">🔊 AI Voice: ON</button>
             <span class="nav-status-badge"><span class="status-dot"></span> Corridor Alerts Live</span>
         </div>
     </nav>
@@ -146,6 +147,7 @@
         </div>
         <div class="hud-controls">
             <button class="hud-btn" id="hudViewToggle" title="Toggle street/overview">🗺️</button>
+            <button class="hud-btn" id="hudVoiceToggle" title="Toggle Spoken AI Voice">🔊</button>
             <button class="hud-btn speed-btn active" data-speed="1">1x</button>
             <button class="hud-btn speed-btn" data-speed="3">3x</button>
             <button class="hud-btn speed-btn" data-speed="8">8x</button>
@@ -231,7 +233,7 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     
     <!-- Embedded Tarmac & App JS -->
-    <script src="embedded_tarmac.js?v=20261202d"></script>
-    <script src="app.js?v=20261202d"></script>
+    <script src="embedded_tarmac.js?v=20261203a"></script>
+    <script src="app.js?v=20261203a"></script>
 </body>
 </html>

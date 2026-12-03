@@ -54,6 +54,119 @@ let traversedLayer = null;
 let inFlightAlertTriggered = false;
 let amenityMarkers = [];
 
+// ============ EDGE NEURAL SPOKEN AI VOICE CO-PILOT ============
+let voiceEnabled = true;
+let speechUnlocked = false;
+let selectedAiVoice = null;
+let lastSpokenKey = '';
+let lastSpokenAt = 0;
+let lastUrgentSpokenAt = 0;
+let lastTurnSpoken = '';
+let suppressNextRouteSpeech = false;
+
+document.addEventListener('pointerdown', () => { speechUnlocked = true; }, true);
+document.addEventListener('keydown', () => { speechUnlocked = true; }, true);
+
+function pickBestNeuralVoice() {
+    if (!('speechSynthesis' in window)) return null;
+    const voices = window.speechSynthesis.getVoices() || [];
+    let best = null;
+    let bestScore = -1;
+    voices.forEach(v => {
+        const lang = (v.lang || '').toLowerCase();
+        const name = (v.name || '').toLowerCase();
+        if (!lang.startsWith('en')) return;
+        let score = 100;
+        if (lang === 'en-in') score += 300;
+        if (/natural|online|neural/i.test(name)) score += 600;
+        if (name.includes('neerja')) score += 200;
+        else if (name.includes('prabhat')) score += 150;
+        else if (/(aria|jenny|sonia|guy|ryan)/i.test(name)) score += 100;
+        if (score > bestScore) {
+            bestScore = score;
+            best = v;
+        }
+    });
+    if (best) selectedAiVoice = best;
+    return best;
+}
+
+if ('speechSynthesis' in window) {
+    pickBestNeuralVoice();
+    window.speechSynthesis.onvoiceschanged = pickBestNeuralVoice;
+}
+
+function cancelSpeech() {
+    try {
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    } catch (e) { }
+}
+
+function formatSpokenDest(loc) {
+    const raw = (loc && loc.name) ? loc.name.trim() : 'your destination';
+    if (/^-?\d+\.\d+\s*,\s*-?\d+\.\d+$/.test(raw)) return 'selected map location';
+    return raw.split(',')[0].replace(/\([^)]*\)/g, '').trim() || 'your destination';
+}
+
+function speakAI(text, opts = {}) {
+    if (!voiceEnabled || !('speechSynthesis' in window) || !text) return;
+    if (!speechUnlocked && !opts.fromGesture) return;
+
+    const now = Date.now();
+    const cooldownMs = opts.cooldownMs || 0;
+    if (opts.key && opts.key === lastSpokenKey && (now - lastSpokenAt) < cooldownMs) return;
+
+    try {
+        const synth = window.speechSynthesis;
+        if (opts.priority === 'urgent') {
+            synth.cancel();
+            lastUrgentSpokenAt = now;
+        } else if (opts.queueAfterUrgent && (now - lastUrgentSpokenAt) < 4000) {
+            // Queue smoothly behind a recent urgent warning
+        } else if (synth.speaking || synth.pending) {
+            if ((now - lastUrgentSpokenAt) < 4000) return;
+        }
+
+        const utter = new SpeechSynthesisUtterance(text);
+        const voice = selectedAiVoice || pickBestNeuralVoice();
+        if (voice) utter.voice = voice;
+        utter.lang = (voice && voice.lang) ? voice.lang : 'en-IN';
+        utter.rate = 1.03;
+        utter.pitch = 1.0;
+        utter.volume = 1.0;
+
+        lastSpokenKey = opts.key || text;
+        lastSpokenAt = now;
+        synth.speak(utter);
+    } catch (e) { }
+}
+
+function updateVoiceToggleUI() {
+    const topBtn = document.getElementById('voiceToggleBtn');
+    const hudBtn = document.getElementById('hudVoiceToggle');
+    if (topBtn) {
+        topBtn.textContent = voiceEnabled ? '🔊 AI Voice: ON' : '🔇 AI Voice: OFF';
+        topBtn.classList.toggle('muted', !voiceEnabled);
+    }
+    if (hudBtn) {
+        hudBtn.textContent = voiceEnabled ? '🔊' : '🔇';
+        hudBtn.title = voiceEnabled ? 'Mute AI Voice' : 'Unmute AI Voice';
+    }
+}
+
+function toggleVoiceCoPilot() {
+    speechUnlocked = true;
+    voiceEnabled = !voiceEnabled;
+    updateVoiceToggleUI();
+    if (voiceEnabled) {
+        speakAI('IntelliRoute AI voice co-pilot activated.', { priority: 'urgent', fromGesture: true, key: 'voice-on' });
+        showToast('🔊 Edge Neural AI Voice Co-Pilot ON');
+    } else {
+        cancelSpeech();
+        showToast('🔇 AI Voice Co-Pilot muted');
+    }
+}
+
 // ============ MAP INITIALIZATION ============
 function initMap() {
     map = L.map('map', {
@@ -161,7 +274,7 @@ function initMap() {
                     titleEl.textContent = `📍 ${resolvedName}`;
                 }
             })
-            .catch(() => {});
+            .catch(() => { });
     });
 }
 
@@ -191,6 +304,25 @@ function setupAutocomplete(inputId, dropdownId, onSelect) {
 
         // 2. Query all-India geocoding for any local place, street, metro, monument, or locality across India!
         clearTimeout(autocompleteTimeout);
+        const fallbackBrowserNominatim = () => {
+            fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=8&countrycodes=in`)
+                .then(r => r.json())
+                .then(osmData => {
+                    if (Array.isArray(osmData) && osmData.length > 0) {
+                        const formatted = osmData.map(item => ({
+                            name: item.display_name,
+                            lat: parseFloat(item.lat),
+                            lng: parseFloat(item.lon)
+                        }));
+                        const combined = [...matches];
+                        formatted.forEach(f => {
+                            if (!combined.some(m => m.name === f.name)) combined.push(f);
+                        });
+                        renderSuggestions(combined.slice(0, 10), input, dropdown, onSelect);
+                    }
+                }).catch(() => { });
+        };
+
         autocompleteTimeout = setTimeout(() => {
             fetch(`/api/geocode?q=${encodeURIComponent(query)}`)
                 .then(r => r.json())
@@ -204,22 +336,10 @@ function setupAutocomplete(inputId, dropdownId, onSelect) {
                             }
                         });
                         renderSuggestions(allResults.slice(0, 10), input, dropdown, onSelect);
+                    } else {
+                        fallbackBrowserNominatim();
                     }
-                }).catch(() => {
-                    // Fallback directly to OpenStreetMap Nominatim for all local places in India
-                    fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=8&countrycodes=in`)
-                        .then(r => r.json())
-                        .then(osmData => {
-                            if (osmData && osmData.length > 0) {
-                                const formatted = osmData.map(item => ({
-                                    name: item.display_name,
-                                    lat: parseFloat(item.lat),
-                                    lng: parseFloat(item.lon)
-                                }));
-                                renderSuggestions([...matches, ...formatted].slice(0, 10), input, dropdown, onSelect);
-                            }
-                        }).catch(() => {});
-                });
+                }).catch(fallbackBrowserNominatim);
         }, 250);
     });
 
@@ -313,40 +433,40 @@ function fetchRoutes() {
             destination: { lat: destCoords.lat, lng: destCoords.lng }
         })
     })
-    .then(res => res.json())
-    .then(data => {
-        if (data.routes && data.routes.length > 0) {
-            currentRoutes = data.routes;
-            displayRoutes(currentRoutes);
-        } else {
-            throw new Error('No backend routes');
-        }
-    })
-    .catch(() => {
-        // Direct browser fallback to OSRM with overview=full if backend route API is unavailable
-        const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${originCoords.lng},${originCoords.lat};${destCoords.lng},${destCoords.lat}?alternatives=true&overview=full&geometries=geojson`;
-        fetch(osrmUrl)
-            .then(r => r.json())
-            .then(osrm => {
-                if (osrm.code === 'Ok' && osrm.routes && osrm.routes.length > 0) {
-                    currentRoutes = osrm.routes.slice(0, 2).map((rt, idx) => ({
-                        index: idx,
-                        distance_km: Math.round((rt.distance / 1000) * 10) / 10,
-                        duration_min: Math.max(1, Math.round(rt.duration / 60)),
-                        duration_text: formatTime(Math.max(1, Math.round(rt.duration / 60))),
-                        coordinates: rt.geometry.coordinates.map(([lng, lat]) => [Math.round(lat * 100000) / 100000, Math.round(lng * 100000) / 100000]),
-                        recommended: idx === 0,
-                        congestion_level: idx === 0 ? 'low' : 'high',
-                        label: idx === 0 ? 'Recommended Route (Full OSRM Road Geometry)' : 'Alternate Corridor',
-                        traffic_delay_min: idx === 0 ? 0 : 20
-                    }));
-                    displayRoutes(currentRoutes);
-                } else {
-                    showToast('⚠️ Could not calculate road route for this pair.');
-                }
-            })
-            .catch(() => showToast('⚠️ Could not calculate road route for this pair.'));
-    });
+        .then(res => res.json())
+        .then(data => {
+            if (data.routes && data.routes.length > 0) {
+                currentRoutes = data.routes;
+                displayRoutes(currentRoutes);
+            } else {
+                throw new Error('No backend routes');
+            }
+        })
+        .catch(() => {
+            // Direct browser fallback to OSRM with overview=full if backend route API is unavailable
+            const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${originCoords.lng},${originCoords.lat};${destCoords.lng},${destCoords.lat}?alternatives=true&overview=full&geometries=geojson`;
+            fetch(osrmUrl)
+                .then(r => r.json())
+                .then(osrm => {
+                    if (osrm.code === 'Ok' && osrm.routes && osrm.routes.length > 0) {
+                        currentRoutes = osrm.routes.slice(0, 2).map((rt, idx) => ({
+                            index: idx,
+                            distance_km: Math.round((rt.distance / 1000) * 10) / 10,
+                            duration_min: Math.max(1, Math.round(rt.duration / 60)),
+                            duration_text: formatTime(Math.max(1, Math.round(rt.duration / 60))),
+                            coordinates: rt.geometry.coordinates.map(([lng, lat]) => [Math.round(lat * 100000) / 100000, Math.round(lng * 100000) / 100000]),
+                            recommended: idx === 0,
+                            congestion_level: idx === 0 ? 'low' : 'high',
+                            label: idx === 0 ? 'Recommended Route (Full OSRM Road Geometry)' : 'Alternate Corridor',
+                            traffic_delay_min: idx === 0 ? 0 : 20
+                        }));
+                        displayRoutes(currentRoutes);
+                    } else {
+                        showToast('⚠️ Could not calculate road route for this pair.');
+                    }
+                })
+                .catch(() => showToast('⚠️ Could not calculate road route for this pair.'));
+        });
 }
 
 function displayRoutes(routes) {
@@ -406,6 +526,16 @@ function displayRoutes(routes) {
     }
 
     // Automatically Launch Live Vehicle Simulation (Google Maps Style HUD)
+    if (suppressNextRouteSpeech) {
+        suppressNextRouteSpeech = false;
+    } else if (routes[0]) {
+        const spokenDest = formatSpokenDest(destCoords);
+        speakAI(`Fastest route to ${spokenDest} selected. ${routes[0].distance_km} kilometers, estimated time ${routes[0].duration_text}.`, {
+            key: `route-${spokenDest}-${routes[0].distance_km}`,
+            cooldownMs: 3000
+        });
+    }
+
     selectedRouteIndex = 0;
     setTimeout(() => {
         startNavigation();
@@ -433,6 +563,7 @@ function startNavigation() {
     navCoordIndex = 0;
     navSpeed = 1;
     inFlightAlertTriggered = false;
+    lastTurnSpoken = '';
 
     const coords = route.coordinates;
 
@@ -493,6 +624,7 @@ function startNavigation() {
         if (segIdx >= coords.length - 1) {
             stopNavigation();
             showToast('🏁 You have arrived at your destination safely!');
+            speakAI('You have arrived at your destination safely.', { priority: 'urgent', key: 'arrived', cooldownMs: 5000 });
             return;
         }
 
@@ -557,6 +689,10 @@ function updateLiveTurnInstruction(coords, idx) {
         textEl.textContent = 'Arriving at Destination';
         iconEl.textContent = '🏁';
         roadEl.textContent = destCoords ? destCoords.name : 'Destination Ahead';
+        if (lastTurnSpoken !== 'arriving') {
+            lastTurnSpoken = 'arriving';
+            speakAI(`Approaching ${formatSpokenDest(destCoords)}.`, { key: 'turn-arriving', cooldownMs: 15000 });
+        }
         return;
     }
 
@@ -572,12 +708,21 @@ function updateLiveTurnInstruction(coords, idx) {
     if (diff > 25) {
         textEl.textContent = 'In 200m, Turn Right onto Highway Link';
         iconEl.textContent = '⮡';
+        if (idx >= 4 && lastTurnSpoken !== 'right') {
+            lastTurnSpoken = 'right';
+            speakAI('In 200 meters, turn right.', { key: 'turn-right', cooldownMs: 8000 });
+        }
     } else if (diff < -25) {
         textEl.textContent = 'In 200m, Turn Left onto Express Lane';
         iconEl.textContent = '⮠';
+        if (idx >= 4 && lastTurnSpoken !== 'left') {
+            lastTurnSpoken = 'left';
+            speakAI('In 200 meters, keep left.', { key: 'turn-left', cooldownMs: 8000 });
+        }
     } else {
         textEl.textContent = 'Continue straight on Highway Tarmac';
         iconEl.textContent = '↑';
+        lastTurnSpoken = 'straight';
     }
     roadEl.textContent = 'NH44 Corridor · Highway smooth flow';
 }
@@ -708,26 +853,26 @@ function filterAlongRoute(type) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ type: type, coordinates: coords })
     })
-    .then(r => r.json())
-    .then(data => {
-        if (reqId !== amenityRequestId) return;
-        if (data && data.success && Array.isArray(data.amenities)) {
-            if (data.amenities.length > 0) {
-                renderAmenityMarkers(data.amenities, type);
+        .then(r => r.json())
+        .then(data => {
+            if (reqId !== amenityRequestId) return;
+            if (data && data.success && Array.isArray(data.amenities)) {
+                if (data.amenities.length > 0) {
+                    renderAmenityMarkers(data.amenities, type);
+                } else {
+                    fetchDirectNominatimAmenities(type, coords).then(fallbackItems => {
+                        if (reqId === amenityRequestId) renderAmenityMarkers(fallbackItems, type);
+                    });
+                }
             } else {
-                fetchDirectNominatimAmenities(type, coords).then(fallbackItems => {
-                    if (reqId === amenityRequestId) renderAmenityMarkers(fallbackItems, type);
-                });
+                throw new Error('Amenity backend unavailable');
             }
-        } else {
-            throw new Error('Amenity backend unavailable');
-        }
-    })
-    .catch(() => {
-        fetchDirectNominatimAmenities(type, coords).then(fallbackItems => {
-            if (reqId === amenityRequestId) renderAmenityMarkers(fallbackItems, type);
+        })
+        .catch(() => {
+            fetchDirectNominatimAmenities(type, coords).then(fallbackItems => {
+                if (reqId === amenityRequestId) renderAmenityMarkers(fallbackItems, type);
+            });
         });
-    });
 }
 
 function clearAmenities() {
@@ -777,12 +922,12 @@ function registerDriverPhone() {
         showToast('⚠️ Please enter a valid phone number with country code (e.g. +91...)');
         return;
     }
-    try { localStorage.setItem('intelliroute_driver_phone', phone); } catch (e) {}
+    try { localStorage.setItem('intelliroute_driver_phone', phone); } catch (e) { }
     if (btn) {
         btn.textContent = 'Saving...';
         btn.style.background = '#059669';
     }
-    
+
     // Register phone with backend gateway for ONLY this active route corridor
     fetch('/api/drivers/register', {
         method: 'POST',
@@ -820,6 +965,12 @@ function showWhatsAppSurgePopup(data) {
 
     banner.style.display = 'block';
 
+    const densityUpper = String(data.density || '').toUpperCase();
+    const spokenAlert = densityUpper.includes('AUTO-DETECTED')
+        ? 'Warning! 18 slow mobile GPS signals detected ahead. Automatically diverting to fastest alternate route.'
+        : `Traffic alert on ${getActiveCorridor()}. High congestion ahead. Automatically diverting to fastest alternate route.`;
+    speakAI(spokenAlert, { priority: 'urgent', key: `surge-${data.location}`, cooldownMs: 3000 });
+
     // Automatically switch to the real-time alternate route (no button click needed)
     if (!data._alreadyDiverted) {
         data._alreadyDiverted = true;
@@ -851,22 +1002,28 @@ function applyDetour(keepBannerOpen = false) {
             destination: { lat: endPos.lat, lng: endPos.lng }
         })
     })
-    .then(r => r.json())
-    .then(data => {
-        if (data && data.success && data.route) {
-            clearRoutes();
-            currentRoutes = [data.route];
-            displayRoutes(currentRoutes);
-            showToast(`✅ Diverted to real-time alternate route (${data.route.distance_km} km · ${data.route.duration_text})!`);
-        } else {
+        .then(r => r.json())
+        .then(data => {
+            if (data && data.success && data.route) {
+                suppressNextRouteSpeech = true;
+                clearRoutes();
+                currentRoutes = [data.route];
+                displayRoutes(currentRoutes);
+                showToast(`✅ Diverted to real-time alternate route (${data.route.distance_km} km · ${data.route.duration_text})!`);
+                speakAI(`Detour active. Alternate bypass is ${data.route.distance_km} kilometers, ${data.route.duration_text}.`, {
+                    queueAfterUrgent: true,
+                    key: `detour-${data.route.distance_km}`,
+                    cooldownMs: 3000
+                });
+            } else {
+                selectedRouteIndex = 0;
+                startNavigation();
+            }
+        })
+        .catch(() => {
             selectedRouteIndex = 0;
             startNavigation();
-        }
-    })
-    .catch(() => {
-        selectedRouteIndex = 0;
-        startNavigation();
-    });
+        });
 }
 
 // ============ INCIDENT MODAL ============
@@ -1042,14 +1199,25 @@ document.addEventListener('DOMContentLoaded', () => {
         hudPlayPause.addEventListener('click', () => {
             navPaused = !navPaused;
             hudPlayPause.textContent = navPaused ? '▶️' : '⏸️';
+            if (navPaused) cancelSpeech();
         });
     }
 
     // HUD Stop
     const hudStop = document.getElementById('hudStop');
     if (hudStop) {
-        hudStop.addEventListener('click', stopNavigation);
+        hudStop.addEventListener('click', () => {
+            stopNavigation();
+            cancelSpeech();
+        });
     }
+
+    // Spoken AI Voice Toggle (Top Nav + HUD)
+    updateVoiceToggleUI();
+    const voiceToggleBtn = document.getElementById('voiceToggleBtn');
+    if (voiceToggleBtn) voiceToggleBtn.addEventListener('click', toggleVoiceCoPilot);
+    const hudVoiceToggle = document.getElementById('hudVoiceToggle');
+    if (hudVoiceToggle) hudVoiceToggle.addEventListener('click', toggleVoiceCoPilot);
 
     // HUD View Toggle (Street View / Route Overview)
     const hudViewToggle = document.getElementById('hudViewToggle');
@@ -1150,9 +1318,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ phone: savedPhone, corridor: getActiveCorridor(), name: 'Web Registered Driver' })
-            }).catch(() => {});
+            }).catch(() => { });
         }
-    } catch (e) {}
+    } catch (e) { }
 
     // Automatically trigger initial route load & live vehicle tracking
     setTimeout(() => {
@@ -1219,7 +1387,7 @@ function triggerGpsCrowdDetection() {
                 time_saved: 'Real-time detour ready'
             }
         })
-    }).catch(() => {});
+    }).catch(() => { });
 }
 
 let lastSeenAlertId = Date.now();
@@ -1234,6 +1402,7 @@ function startAlertPolling() {
                     showWhatsAppSurgePopup(data.alert);
                     showToast(`🚨 Live Corridor Alert (${corridor}): ${data.alert.location}`);
                 }
-            }).catch(() => {});
+            }).catch(() => { });
     }, 2500);
 }
+// render  link 

@@ -776,3 +776,31 @@ body {
     font-size: 16px;
     box-shadow: 0 2px 8px rgba(0,0,0,0.3);
 }
+
+/* ========== Spoken AI Voice Toggle ========== */
+.voice-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 12px;
+    background: #ecfdf5;
+    color: #065f46;
+    border: 1px solid #a7f3d0;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 700;
+    font-family: inherit;
+    cursor: pointer;
+    transition: var(--transition);
+    white-space: nowrap;
+}
+
+.voice-toggle-btn:hover {
+    background: #d1fae5;
+}
+
+.voice-toggle-btn.muted {
+    background: #f1f5f9;
+    color: #64748b;
+    border-color: #cbd5e1;
+}

@@ -69,5 +69,5 @@ def simulate_device_tick():
             time.sleep(1)
         time.sleep(3)
 
-if __name__ == "__main__":
+if __name__ == "__main__": 
     simulate_device_tick()
