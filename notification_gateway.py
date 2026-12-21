@@ -42,7 +42,7 @@ class NotificationGateway:
         self.content_sid = os.environ.get("TWILIO_CONTENT_SID") or file_config.get("TWILIO_CONTENT_SID", "HXfe5ab5f00277942d4d4200328b4d403c")
         self.last_sent_time = {}  # Rate-limiting cooldown to prevent duplicate spam
         
-        user_phone = os.environ.get("USER_WHATSAPP_PHONE") or file_config.get("USER_WHATSAPP_PHONE", "+917386538415")
+        user_phone = os.environ.get("USER_WHATSAPP_PHONE") or file_config.get("USER_WHATSAPP_PHONE", "+916303575807")
 
         # Active Drivers Registry: stores drivers currently driving on specific corridors
         # Only drivers sharing the same corridor receive the alert!
