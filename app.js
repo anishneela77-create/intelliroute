@@ -1771,4 +1771,4 @@ function startAlertPolling() {
             }).catch(() => { });
     }, 2500);
 }
-// render  link                         
+// render  link         
